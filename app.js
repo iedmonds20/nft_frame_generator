@@ -58,9 +58,10 @@ const METADATA_STANDARDS = {
 };
 
 const IPFS_GATEWAYS = [
+    'https://gateway.pinata.cloud/ipfs/',
+    'https://nftstorage.link/ipfs/',
     'https://ipfs.io/ipfs/',
-    'https://dweb.link/ipfs/',
-    'https://gateway.pinata.cloud/ipfs/'
+    'https://dweb.link/ipfs/'
 ];
 
 const CRYPTOPUNKS_CONTRACT = '0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb';
@@ -689,7 +690,28 @@ async function fetchNFTMetadata(contractAddress, tokenId, network) {
 function displayNFT(metadata) {
     const imgEl = document.getElementById('nftImage');
     if (imgEl && isSafeHttpOrDataImageUrl(metadata.image)) {
-        imgEl.src = metadata.image;
+        const candidates = [metadata.image];
+        const ipfsPath = extractIpfsPath(metadata.image);
+        if (ipfsPath) {
+            for (const gw of IPFS_GATEWAYS) {
+                const candidate = `${gw}${ipfsPath}`;
+                if (!candidates.includes(candidate)) candidates.push(candidate);
+            }
+        }
+        if (metadata.image.startsWith('http://') || metadata.image.startsWith('https://')) {
+            candidates.push(`https://wsrv.nl/?url=${encodeURIComponent(metadata.image)}&output=png`);
+        }
+
+        let idx = 0;
+        imgEl.onerror = () => {
+            idx += 1;
+            if (idx < candidates.length) {
+                imgEl.src = candidates[idx];
+            } else {
+                imgEl.onerror = null;
+            }
+        };
+        imgEl.src = candidates[0];
     }
     const nameEl = document.getElementById('nftName');
     if (nameEl) nameEl.textContent = metadata.name || 'Unnamed NFT';

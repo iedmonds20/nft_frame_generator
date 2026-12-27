@@ -68,9 +68,10 @@ const METADATA_STANDARDS = {
 };
 
 const IPFS_GATEWAYS = [
+  'https://gateway.pinata.cloud/ipfs/',
+  'https://nftstorage.link/ipfs/',
   'https://ipfs.io/ipfs/',
-  'https://dweb.link/ipfs/',
-  'https://gateway.pinata.cloud/ipfs/'
+  'https://dweb.link/ipfs/'
 ];
 
 const CRYPTOPUNKS_CONTRACT = '0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb';
