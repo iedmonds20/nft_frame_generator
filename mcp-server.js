@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
+  ListPromptsRequestSchema,
+  GetPromptRequestSchema,
   ErrorCode,
   McpError
 } from '@modelcontextprotocol/sdk/types.js';
@@ -20,6 +23,7 @@ const METADATA_STANDARDS = {
     name: 'Ethereum',
     chainId: 1,
     explorer: 'https://etherscan.io',
+    blockscoutApi: 'https://eth.blockscout.com/api/v2',
     rpcUrls: [
       'https://ethereum-rpc.publicnode.com',
       'https://eth.llamarpc.com',
@@ -31,6 +35,7 @@ const METADATA_STANDARDS = {
     name: 'Polygon',
     chainId: 137,
     explorer: 'https://polygonscan.com',
+    blockscoutApi: 'https://polygon.blockscout.com/api/v2',
     rpcUrls: [
       'https://polygon-bor-rpc.publicnode.com',
       'https://polygon-rpc.com',
@@ -41,6 +46,7 @@ const METADATA_STANDARDS = {
     name: 'Base',
     chainId: 8453,
     explorer: 'https://basescan.org',
+    blockscoutApi: 'https://base.blockscout.com/api/v2',
     rpcUrls: [
       'https://base-rpc.publicnode.com',
       'https://mainnet.base.org',
@@ -51,6 +57,7 @@ const METADATA_STANDARDS = {
     name: 'Arbitrum',
     chainId: 42161,
     explorer: 'https://arbiscan.io',
+    blockscoutApi: 'https://arbitrum.blockscout.com/api/v2',
     rpcUrls: [
       'https://arbitrum-one-rpc.publicnode.com',
       'https://arb1.arbitrum.io/rpc'
@@ -60,6 +67,7 @@ const METADATA_STANDARDS = {
     name: 'Optimism',
     chainId: 10,
     explorer: 'https://optimistic.etherscan.io',
+    blockscoutApi: 'https://optimism.blockscout.com/api/v2',
     rpcUrls: [
       'https://optimism-rpc.publicnode.com',
       'https://mainnet.optimism.io'
@@ -126,6 +134,84 @@ function resolveSafeOutputPath(outputPath) {
   return resolved;
 }
 
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16)
+  ];
+}
+
+function blendHex(hex, targetHex, ratio) {
+  const [r1, g1, b1] = hexToRgb(hex);
+  const [r2, g2, b2] = hexToRgb(targetHex);
+  return rgbToHex(
+    r1 + (r2 - r1) * ratio,
+    g1 + (g2 - g1) * ratio,
+    b1 + (b2 - b1) * ratio
+  );
+}
+
+function extractPaletteFromImage(img) {
+  const canvas = createCanvas(64, 64);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, 64, 64);
+  const { data } = ctx.getImageData(0, 0, 64, 64);
+
+  const buckets = new Map();
+  let lumSum = 0;
+  let warmSum = 0;
+  let count = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    lumSum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    warmSum += (r - b) / 255;
+    count++;
+
+    const key = `${Math.round(r / 24) * 24},${Math.round(g / 24) * 24},${Math.round(b / 24) * 24}`;
+    const prev = buckets.get(key) || { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+    prev.count++;
+    prev.rSum += r;
+    prev.gSum += g;
+    prev.bSum += b;
+    buckets.set(key, prev);
+  }
+
+  const sorted = [...buckets.values()]
+    .map(b => ({
+      count: b.count,
+      r: b.rSum / b.count,
+      g: b.gSum / b.count,
+      b: b.bSum / b.count,
+      sat: Math.max(b.rSum, b.gSum, b.bSum) / b.count - Math.min(b.rSum, b.gSum, b.bSum) / b.count
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const distinct = [];
+  for (const c of sorted) {
+    if (!distinct.some(d => Math.hypot(d.r - c.r, d.g - c.g, d.b - c.b) < 48)) {
+      distinct.push(c);
+    }
+    if (distinct.length >= 5) break;
+  }
+
+  const vivid = [...distinct].sort((a, b) => b.sat - a.sat);
+  const palette = distinct.map(c => rgbToHex(c.r, c.g, c.b));
+  const dominant = palette[0] || '#2c2c2c';
+  const accent = vivid[0] ? rgbToHex(vivid[0].r, vivid[0].g, vivid[0].b) : '#ffd700';
+  const isDark = count > 0 ? (lumSum / count) < 0.45 : false;
+  const isWarm = count > 0 ? (warmSum / count) >= 0 : true;
+
+  return { palette, dominant, accent, isDark, isWarm };
+}
+
 async function fetchJsonWithIpfsFallback(uri) {
   if (uri.startsWith('data:')) {
     const commaIdx = uri.indexOf(',');
@@ -158,16 +244,17 @@ class NFTFrameServer {
     this.server = new Server(
       {
         name: 'nft-frame-studio',
-        version: '1.1.0',
+        version: '1.2.0',
       },
       {
         capabilities: {
           tools: {},
+          prompts: {},
         },
       }
     );
 
-    this.setupToolHandlers();
+    this.setupHandlers();
     this.server.onerror = (error) => console.error('[MCP Error]', error);
     process.on('SIGINT', async () => {
       await this.server.close();
@@ -175,184 +262,186 @@ class NFTFrameServer {
     });
   }
 
-  setupToolHandlers() {
-    this.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [
-        {
-          name: 'fetch_nft_metadata',
-          description: 'Fetch NFT metadata (ERC-721, ERC-1155, CryptoPunks, data URIs, IPFS/Arweave) on Ethereum, Polygon, Base, Arbitrum, or Optimism.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              contractAddress: {
-                type: 'string',
-                description: 'The NFT contract address (0x...)',
-                pattern: '^0x[a-fA-F0-9]{40}$'
-              },
-              tokenId: {
-                type: 'string',
-                description: 'The decimal token ID of the NFT'
-              },
-              network: {
-                type: 'string',
-                description: 'The blockchain network',
-                enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'],
-                default: 'ethereum'
-              }
-            },
-            required: ['contractAddress', 'tokenId']
-          }
-        },
-        {
-          name: 'generate_nft_frame',
-          description: 'Generate a custom print-ready PNG frame for an NFT with QR code. Saves to a safe .png path under MCP_OUTPUT_DIR (or cwd), or returns an MCP image block.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              contractAddress: {
-                type: 'string',
-                description: 'The NFT contract address',
-                pattern: '^0x[a-fA-F0-9]{40}$'
-              },
-              tokenId: {
-                type: 'string',
-                description: 'The token ID'
-              },
-              network: {
-                type: 'string',
-                enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'],
-                default: 'ethereum'
-              },
-              printWidth: {
-                type: 'number',
-                description: 'Print width in inches',
-                default: 16,
-                minimum: 4,
-                maximum: 40
-              },
-              printHeight: {
-                type: 'number',
-                description: 'Print height in inches',
-                default: 20,
-                minimum: 4,
-                maximum: 40
-              },
-              borderSize: {
-                type: 'number',
-                description: 'Border size in inches',
-                default: 2,
-                minimum: 0.5,
-                maximum: 4
-              },
-              frameMaterial: {
-                type: 'string',
-                description: 'Frame material and color',
-                enum: ['wood-black', 'wood-walnut', 'wood-oak', 'metal-gold', 'metal-silver', 'metal-bronze', 'metal-black', 'match-mat'],
-                default: 'metal-gold'
-              },
-              matColor: {
-                type: 'string',
-                description: 'Mat board hex color (e.g. #ffffff)',
-                default: '#ffffff'
-              },
-              qrPosition: {
-                type: 'string',
-                description: 'QR code position',
-                enum: ['bottom-left', 'bottom-center', 'bottom-right'],
-                default: 'bottom-center'
-              },
-              qrSize: {
-                type: 'string',
-                description: 'QR code size',
-                enum: ['small', 'medium', 'large'],
-                default: 'medium'
-              },
-              qrBorderColor: {
-                type: 'string',
-                description: 'QR border hex color or "match-mat"',
-                default: '#ffd700'
-              },
-              qrBorderWidth: {
-                type: 'number',
-                description: 'QR border width ratio (0.05 to 0.2)',
-                default: 0.1,
-                minimum: 0.05,
-                maximum: 0.2
-              },
-              dpi: {
-                type: 'number',
-                description: 'Output DPI (150 or 300)',
-                enum: [150, 300],
-                default: 300
-              },
-              outputPath: {
-                type: 'string',
-                description: 'Optional .png file path inside MCP_OUTPUT_DIR (defaults to cwd). If omitted, returns an MCP image block.'
-              }
-            },
-            required: ['contractAddress', 'tokenId']
-          }
-        },
-        {
-          name: 'list_popular_nfts',
-          description: 'Get a list of popular NFT collections with their verified contract addresses for testing',
-          inputSchema: {
-            type: 'object',
-            properties: {}
-          }
-        },
-        {
-          name: 'validate_nft_contract',
-          description: 'Validate if a contract address supports ERC-721 or ERC-1155',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              contractAddress: {
-                type: 'string',
-                description: 'The contract address to validate',
-                pattern: '^0x[a-fA-F0-9]{40}$'
-              },
-              network: {
-                type: 'string',
-                enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'],
-                default: 'ethereum'
-              }
-            },
-            required: ['contractAddress']
-          }
+  getToolDefinitions() {
+    return [
+      {
+        name: 'fetch_nft_metadata',
+        description: 'Fetch NFT metadata (ERC-721, ERC-1155, CryptoPunks, data URIs, IPFS/Arweave) on Ethereum, Polygon, Base, Arbitrum, or Optimism.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractAddress: { type: 'string', description: 'The NFT contract address (0x...)', pattern: '^0x[a-fA-F0-9]{40}$' },
+            tokenId: { type: 'string', description: 'The decimal token ID of the NFT' },
+            network: { type: 'string', enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'], default: 'ethereum' }
+          },
+          required: ['contractAddress', 'tokenId']
         }
-      ]
+      },
+      {
+        name: 'list_wallet_nfts',
+        description: 'List ERC-721 and ERC-1155 NFTs owned by a wallet address across Ethereum, Polygon, Base, Arbitrum, or Optimism via public Blockscout APIs.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            walletAddress: { type: 'string', description: 'The wallet address (0x...)', pattern: '^0x[a-fA-F0-9]{40}$' },
+            network: { type: 'string', enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'], default: 'ethereum' },
+            limit: { type: 'number', description: 'Maximum NFTs to return (1-50)', default: 20, minimum: 1, maximum: 50 }
+          },
+          required: ['walletAddress']
+        }
+      },
+      {
+        name: 'suggest_frame_styles',
+        description: 'Analyze an NFT artwork\'s dominant color palette and recommend 3 tailored frame, mat, and QR border presets ready to pass to generate_nft_frame.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractAddress: { type: 'string', description: 'The NFT contract address (0x...)', pattern: '^0x[a-fA-F0-9]{40}$' },
+            tokenId: { type: 'string', description: 'The decimal token ID' },
+            network: { type: 'string', enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'], default: 'ethereum' }
+          },
+          required: ['contractAddress', 'tokenId']
+        }
+      },
+      {
+        name: 'generate_nft_frame',
+        description: 'Generate a custom print-ready PNG frame for an NFT with QR code. Saves to a safe .png path under MCP_OUTPUT_DIR (or cwd), or returns a native MCP image block.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractAddress: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$' },
+            tokenId: { type: 'string' },
+            network: { type: 'string', enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'], default: 'ethereum' },
+            printWidth: { type: 'number', default: 16, minimum: 4, maximum: 40 },
+            printHeight: { type: 'number', default: 20, minimum: 4, maximum: 40 },
+            borderSize: { type: 'number', default: 2, minimum: 0.5, maximum: 4 },
+            frameMaterial: {
+              type: 'string',
+              enum: ['wood-black', 'wood-walnut', 'wood-oak', 'metal-gold', 'metal-silver', 'metal-bronze', 'metal-black', 'match-mat'],
+              default: 'metal-gold'
+            },
+            matColor: { type: 'string', description: 'Mat board hex color (#RRGGBB)', default: '#ffffff' },
+            qrPosition: { type: 'string', enum: ['bottom-left', 'bottom-center', 'bottom-right'], default: 'bottom-center' },
+            qrSize: { type: 'string', enum: ['small', 'medium', 'large'], default: 'medium' },
+            qrBorderColor: { type: 'string', description: 'QR border hex color (#RRGGBB) or "match-mat"', default: '#ffd700' },
+            qrBorderWidth: { type: 'number', default: 0.1, minimum: 0.05, maximum: 0.2 },
+            dpi: { type: 'number', enum: [150, 300], default: 300 },
+            outputPath: { type: 'string', description: 'Optional .png file path inside MCP_OUTPUT_DIR (defaults to cwd). Omit to receive a native MCP image block.' }
+          },
+          required: ['contractAddress', 'tokenId']
+        }
+      },
+      {
+        name: 'list_popular_nfts',
+        description: 'Get a list of popular verified NFT collections and contract addresses.',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'validate_nft_contract',
+        description: 'Validate if a contract address supports ERC-721, ERC-1155, or CryptoPunks.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractAddress: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$' },
+            network: { type: 'string', enum: ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism'], default: 'ethereum' }
+          },
+          required: ['contractAddress']
+        }
+      }
+    ];
+  }
+
+  getPromptDefinitions() {
+    return [
+      {
+        name: 'style_nft_frame',
+        description: 'Analyze an NFT\'s colors and generate a tailored print-ready framed PNG.',
+        arguments: [
+          { name: 'contractAddress', description: 'NFT contract address (0x...)', required: true },
+          { name: 'tokenId', description: 'NFT token ID', required: true },
+          { name: 'network', description: 'ethereum, polygon, base, arbitrum, or optimism', required: false }
+        ]
+      },
+      {
+        name: 'wallet_gallery_wall',
+        description: 'Browse a wallet\'s NFTs and propose a cohesive multi-frame print set.',
+        arguments: [
+          { name: 'walletAddress', description: 'Wallet address (0x...)', required: true },
+          { name: 'network', description: 'Blockchain network (default ethereum)', required: false }
+        ]
+      }
+    ];
+  }
+
+  getPromptResult(name, args = {}) {
+    if (name === 'style_nft_frame') {
+      const net = args.network || 'ethereum';
+      return {
+        description: 'Analyze NFT artwork palette and generate a framed print',
+        messages: [{
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `1. Call suggest_frame_styles for contract ${args.contractAddress}, tokenId ${args.tokenId} on ${net}.\n2. Present the artwork's extracted color palette and the 3 recommended looks to the user.\n3. Ask which look and print size they prefer (or generate the top recommendation via generate_nft_frame).`
+          }
+        }]
+      };
+    }
+    if (name === 'wallet_gallery_wall') {
+      const net = args.network || 'ethereum';
+      return {
+        description: 'Curate a cohesive framed gallery wall from a wallet',
+        messages: [{
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `1. Call list_wallet_nfts for wallet ${args.walletAddress} on ${net}.\n2. Recommend 3 NFTs that pair well visually as a gallery wall triptych.\n3. Use suggest_frame_styles on the chosen pieces so they share a cohesive frame material and mat palette.`
+          }
+        }]
+      };
+    }
+    throw new McpError(ErrorCode.InvalidParams, `Unknown prompt: ${name}`);
+  }
+
+  async executeTool(name, args = {}) {
+    switch (name) {
+      case 'fetch_nft_metadata':
+        return await this.fetchNFTMetadata(args);
+      case 'list_wallet_nfts':
+        return await this.listWalletNFTs(args);
+      case 'suggest_frame_styles':
+        return await this.suggestFrameStyles(args);
+      case 'generate_nft_frame':
+        return await this.generateNFTFrame(args);
+      case 'list_popular_nfts':
+        return this.listPopularNFTs();
+      case 'validate_nft_contract':
+        return await this.validateNFTContract(args);
+      default:
+        throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
+    }
+  }
+
+  setupHandlers() {
+    this.server.setRequestHandler(ListToolsRequestSchema, async () => ({
+      tools: this.getToolDefinitions()
     }));
 
     this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
       try {
-        switch (request.params.name) {
-          case 'fetch_nft_metadata':
-            return await this.fetchNFTMetadata(request.params.arguments);
-
-          case 'generate_nft_frame':
-            return await this.generateNFTFrame(request.params.arguments);
-
-          case 'list_popular_nfts':
-            return this.listPopularNFTs();
-
-          case 'validate_nft_contract':
-            return await this.validateNFTContract(request.params.arguments);
-
-          default:
-            throw new McpError(
-              ErrorCode.MethodNotFound,
-              `Unknown tool: ${request.params.name}`
-            );
-        }
+        return await this.executeTool(request.params.name, request.params.arguments);
       } catch (error) {
         if (error instanceof McpError) throw error;
-
-        throw new McpError(
-          ErrorCode.InternalError,
-          `Tool execution failed: ${error.message}`
-        );
+        throw new McpError(ErrorCode.InternalError, `Tool execution failed: ${error.message}`);
       }
+    });
+
+    this.server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+      prompts: this.getPromptDefinitions()
+    }));
+
+    this.server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+      return this.getPromptResult(request.params.name, request.params.arguments);
     });
   }
 
@@ -364,7 +453,6 @@ class NFTFrameServer {
 
     const tokenIdStr = String(tokenId);
 
-    // Special case: CryptoPunks on Ethereum via CryptoPunksData
     if (network === 'ethereum' && contractAddress.toLowerCase() === CRYPTOPUNKS_CONTRACT) {
       const punkId = parseInt(tokenIdStr, 10);
       if (punkId < 0 || punkId > 9999) throw new Error('CryptoPunk ID must be 0-9999');
@@ -457,17 +545,119 @@ class NFTFrameServer {
     try {
       const data = await this.resolveNFTMetadata(contractAddress, tokenId, network);
       return {
+        content: [{ type: 'text', text: JSON.stringify({ success: true, data }, null, 2) }]
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ success: false, error: error.message }, null, 2) }],
+        isError: true
+      };
+    }
+  }
+
+  async listWalletNFTs(args) {
+    const { walletAddress, network = 'ethereum', limit = 20 } = args;
+    try {
+      const netConfig = METADATA_STANDARDS[network];
+      if (!netConfig) throw new Error(`Unsupported network: ${network}`);
+      if (!ADDRESS_RE.test(walletAddress)) throw new Error('Invalid wallet address format');
+
+      const maxItems = Math.min(50, Math.max(1, Number(limit) || 20));
+      const url = `${netConfig.blockscoutApi}/addresses/${encodeURIComponent(walletAddress)}/nft?type=ERC-721,ERC-1155`;
+      const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error(`Blockscout API returned HTTP ${resp.status}`);
+
+      const json = await resp.json();
+      const items = (Array.isArray(json.items) ? json.items : []).slice(0, maxItems).map(item => ({
+        name: item.metadata?.name || item.token?.name || 'Unnamed NFT',
+        collection: item.token?.name || 'Unknown Collection',
+        contractAddress: item.token?.address_hash || item.token?.address || '',
+        tokenId: String(item.id || ''),
+        standard: item.token_type || 'ERC-721',
+        image: normalizeMediaUrl(item.image_url || item.metadata?.image || '')
+      }));
+
+      return {
         content: [{
           type: 'text',
-          text: JSON.stringify({ success: true, data }, null, 2)
+          text: JSON.stringify({ success: true, network, walletAddress, count: items.length, nfts: items }, null, 2)
         }]
       };
     } catch (error) {
       return {
+        content: [{ type: 'text', text: JSON.stringify({ success: false, error: error.message }, null, 2) }],
+        isError: true
+      };
+    }
+  }
+
+  async suggestFrameStyles(args) {
+    const { contractAddress, tokenId, network = 'ethereum' } = args;
+    try {
+      const nftData = await this.resolveNFTMetadata(contractAddress, tokenId, network);
+      const img = await loadImage(nftData.image);
+      const analysis = extractPaletteFromImage(img);
+
+      const softTintedMat = analysis.isDark
+        ? blendHex(analysis.dominant, '#111827', 0.55)
+        : blendHex(analysis.dominant, '#ffffff', 0.78);
+      const complementFrame = analysis.isWarm
+        ? (analysis.isDark ? 'metal-gold' : 'wood-walnut')
+        : (analysis.isDark ? 'metal-silver' : 'metal-black');
+
+      const suggestions = [
+        {
+          name: 'Gallery Harmony',
+          description: `${analysis.isWarm ? 'Warm' : 'Cool'} archival pairing with artwork-accent QR border`,
+          params: {
+            contractAddress, tokenId: String(tokenId), network,
+            frameMaterial: complementFrame,
+            matColor: analysis.isWarm ? '#f5f5dc' : '#ffffff',
+            qrBorderColor: analysis.accent,
+            borderSize: 2,
+            qrBorderWidth: 0.1
+          }
+        },
+        {
+          name: 'Artwork Color-Match',
+          description: `Custom tinted mat (${softTintedMat}) pulled directly from the NFT palette`,
+          params: {
+            contractAddress, tokenId: String(tokenId), network,
+            frameMaterial: analysis.isDark ? 'metal-gold' : 'wood-black',
+            matColor: softTintedMat,
+            qrBorderColor: analysis.accent,
+            borderSize: 2,
+            qrBorderWidth: 0.15
+          }
+        },
+        {
+          name: 'High-Contrast Museum',
+          description: analysis.isDark ? 'Crisp archival white mat makes dark art pop' : 'Deep charcoal mat creates dramatic museum contrast',
+          params: {
+            contractAddress, tokenId: String(tokenId), network,
+            frameMaterial: analysis.isDark ? 'metal-black' : 'metal-gold',
+            matColor: analysis.isDark ? '#ffffff' : '#2c2c2c',
+            qrBorderColor: analysis.isDark ? '#000000' : '#ffd700',
+            borderSize: 2,
+            qrBorderWidth: 0.1
+          }
+        }
+      ];
+
+      return {
         content: [{
           type: 'text',
-          text: JSON.stringify({ success: false, error: error.message }, null, 2)
-        }],
+          text: JSON.stringify({
+            success: true,
+            nft: { name: nftData.name, contractAddress, tokenId: String(tokenId), network },
+            analysis,
+            suggestions
+          }, null, 2)
+        }]
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ success: false, error: error.message }, null, 2) }],
         isError: true
       };
     }
@@ -509,18 +699,15 @@ class NFTFrameServer {
       const canvas = createCanvas(canvasWidth, canvasHeight);
       const ctx = canvas.getContext('2d');
 
-      // 1. Frame outer border
       ctx.fillStyle = frameMaterial === 'match-mat'
         ? safeMatColor
         : (FRAME_COLORS[frameMaterial] || '#ffd700');
       ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-      // 2. Mat board
       const matteOffset = borderPixels * 0.2;
       ctx.fillStyle = safeMatColor;
       ctx.fillRect(matteOffset, matteOffset, canvasWidth - matteOffset * 2, canvasHeight - matteOffset * 2);
 
-      // 3. Load and draw NFT image
       const img = await loadImage(nftData.image);
       const qrReservedHeight = minDim * 0.26;
       const imageAreaWidth = Math.max(1, canvasWidth - borderPixels * 2);
@@ -544,15 +731,10 @@ class NFTFrameServer {
 
       ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
 
-      // 4. Generate and draw QR code
       const explorer = METADATA_STANDARDS[network].explorer;
       const qrUrl = `${explorer}/token/${encodeURIComponent(contractAddress)}?a=${encodeURIComponent(tokenId)}`;
 
-      const qrSizes = {
-        small: minDim * 0.10,
-        medium: minDim * 0.15,
-        large: minDim * 0.20
-      };
+      const qrSizes = { small: minDim * 0.10, medium: minDim * 0.15, large: minDim * 0.20 };
       const qrPixelSize = Math.max(32, Math.round(qrSizes[qrSize] || qrSizes.medium));
 
       const qrDataUrl = await QRCode.toDataURL(qrUrl, {
@@ -570,26 +752,15 @@ class NFTFrameServer {
 
       let qrX;
       switch (qrPosition) {
-        case 'bottom-left':
-          qrX = sideMargin;
-          break;
-        case 'bottom-right':
-          qrX = canvasWidth - qrPixelSize - sideMargin;
-          break;
+        case 'bottom-left': qrX = sideMargin; break;
+        case 'bottom-right': qrX = canvasWidth - qrPixelSize - sideMargin; break;
         case 'bottom-center':
-        default:
-          qrX = (canvasWidth - qrPixelSize) / 2;
-          break;
+        default: qrX = (canvasWidth - qrPixelSize) / 2; break;
       }
 
       const qrBorderPx = qrPixelSize * Math.min(0.2, Math.max(0.05, qrBorderWidth));
       ctx.fillStyle = safeQrBorderColor;
-      ctx.fillRect(
-        qrX - qrBorderPx,
-        qrY - qrBorderPx,
-        qrPixelSize + qrBorderPx * 2,
-        qrPixelSize + qrBorderPx * 2
-      );
+      ctx.fillRect(qrX - qrBorderPx, qrY - qrBorderPx, qrPixelSize + qrBorderPx * 2, qrPixelSize + qrBorderPx * 2);
       ctx.drawImage(qrImg, qrX, qrY, qrPixelSize, qrPixelSize);
 
       const buffer = canvas.toBuffer('image/png');
@@ -613,14 +784,9 @@ class NFTFrameServer {
         };
       }
 
-      const base64 = buffer.toString('base64');
       return {
         content: [
-          {
-            type: 'image',
-            data: base64,
-            mimeType: 'image/png'
-          },
+          { type: 'image', data: buffer.toString('base64'), mimeType: 'image/png' },
           {
             type: 'text',
             text: JSON.stringify({
@@ -636,10 +802,7 @@ class NFTFrameServer {
       };
     } catch (error) {
       return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({ success: false, error: error.message }, null, 2)
-        }],
+        content: [{ type: 'text', text: JSON.stringify({ success: false, error: error.message }, null, 2) }],
         isError: true
       };
     }
@@ -653,7 +816,8 @@ class NFTFrameServer {
       { name: 'Azuki Elementals', contract: '0xB6a37b5d14D502c3Ab0Ae6f3a0E058BC9517786e', network: 'ethereum', sampleTokenId: '1' },
       { name: 'Doodles', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', network: 'ethereum', sampleTokenId: '1' },
       { name: 'Clone X', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Moonbirds', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', network: 'ethereum', sampleTokenId: '1' }
+      { name: 'Moonbirds', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Pudgy Penguins', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', network: 'ethereum', sampleTokenId: '1' }
     ];
 
     return {
@@ -662,7 +826,7 @@ class NFTFrameServer {
         text: JSON.stringify({
           success: true,
           collections: popularNFTs,
-          note: 'Use these contract addresses for testing the NFT Frame Studio'
+          note: 'Verified contract addresses for testing NFT Frame Studio'
         }, null, 2)
       }]
     };
@@ -729,17 +893,109 @@ class NFTFrameServer {
     return {
       content: [{
         type: 'text',
-        text: JSON.stringify({
-          success: false,
-          isValid: false,
-          error: lastError?.message || 'All RPC endpoints failed'
-        }, null, 2)
+        text: JSON.stringify({ success: false, isValid: false, error: lastError?.message || 'All RPC endpoints failed' }, null, 2)
       }],
       isError: true
     };
   }
 
+  async handleJsonRpc(payload) {
+    const { id = null, method, params = {} } = payload || {};
+    try {
+      let result;
+      switch (method) {
+        case 'initialize':
+          result = {
+            protocolVersion: '2024-11-05',
+            serverInfo: { name: 'nft-frame-studio', version: '1.2.0' },
+            capabilities: { tools: {}, prompts: {} }
+          };
+          break;
+        case 'notifications/initialized':
+        case 'ping':
+          result = {};
+          break;
+        case 'tools/list':
+          result = { tools: this.getToolDefinitions() };
+          break;
+        case 'tools/call':
+          result = await this.executeTool(params.name, params.arguments || {});
+          break;
+        case 'prompts/list':
+          result = { prompts: this.getPromptDefinitions() };
+          break;
+        case 'prompts/get':
+          result = this.getPromptResult(params.name, params.arguments || {});
+          break;
+        default:
+          return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
+      }
+      return { jsonrpc: '2.0', id, result };
+    } catch (error) {
+      return { jsonrpc: '2.0', id, error: { code: -32603, message: error.message } };
+    }
+  }
+
+  async runHttp(port = Number(process.env.PORT || process.env.MCP_PORT || 3001)) {
+    const corsOrigin = process.env.MCP_CORS_ORIGIN || '*';
+    const httpServer = http.createServer(async (req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Mcp-Session-Id');
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method === 'GET' && req.url === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          status: 'ok',
+          server: 'nft-frame-studio',
+          version: '1.2.0',
+          transport: 'http-jsonrpc',
+          tools: this.getToolDefinitions().map(t => t.name),
+          prompts: this.getPromptDefinitions().map(p => p.name)
+        }));
+        return;
+      }
+
+      if (req.method === 'POST' && (req.url === '/mcp' || req.url === '/')) {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const response = Array.isArray(parsed)
+              ? await Promise.all(parsed.map(item => this.handleJsonRpc(item)))
+              : await this.handleJsonRpc(parsed);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(response));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: `Parse error: ${err.message}` } }));
+          }
+        });
+        return;
+      }
+
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Not found. Use GET /health or POST /mcp' }));
+    });
+
+    httpServer.listen(port, () => {
+      console.error(`NFT Frame Studio MCP HTTP server listening on http://localhost:${port}/mcp`);
+    });
+  }
+
   async run() {
+    const useHttp = process.argv.includes('--http') || process.env.MCP_TRANSPORT === 'http';
+    if (useHttp) {
+      await this.runHttp();
+      return;
+    }
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
     console.error('NFT Frame Studio MCP server running on stdio');
