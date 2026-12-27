@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self' https: data:; base-uri 'self'; form-action 'none';">
     <title>NFT Ownership Verification</title>
     <style>
         * {
@@ -10,7 +11,7 @@
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -20,85 +21,93 @@
             justify-content: center;
             padding: 1rem;
         }
-        
+
         .container {
             background: white;
             border-radius: 16px;
             padding: 2rem;
-            max-width: 600px;
+            max-width: 620px;
             width: 100%;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
         }
-        
+
         h1 {
             color: #667eea;
             margin-bottom: 0.5rem;
             font-size: 1.75rem;
         }
-        
+
         .subtitle {
             color: #666;
             margin-bottom: 2rem;
             font-size: 0.95rem;
         }
-        
+
         .status {
-            padding: 1.5rem;
+            padding: 1.25rem 1.5rem;
             border-radius: 12px;
             margin-bottom: 1.5rem;
             border-left: 4px solid;
         }
-        
+
         .status.success {
             background: #d1fae5;
             border-color: #10b981;
             color: #065f46;
         }
-        
+
         .status.error {
             background: #fee2e2;
             border-color: #ef4444;
             color: #991b1b;
         }
-        
+
         .status.warning {
             background: #fef3c7;
             border-color: #f59e0b;
             color: #92400e;
         }
-        
+
         .status h2 {
-            font-size: 1.25rem;
-            margin-bottom: 0.5rem;
+            font-size: 1.2rem;
+            margin-bottom: 0.4rem;
         }
-        
+
+        .status p {
+            line-height: 1.5;
+            font-size: 0.925rem;
+        }
+
         .info-grid {
             display: grid;
-            gap: 1rem;
-            margin-top: 1.5rem;
+            gap: 0.85rem;
+            margin-top: 1.25rem;
         }
-        
+
         .info-item {
-            padding: 1rem;
+            padding: 0.9rem 1rem;
             background: #f9fafb;
             border-radius: 8px;
             border: 1px solid #e5e7eb;
         }
-        
-        .info-item label {
+
+        .info-item .info-label {
             font-weight: 600;
             color: #374151;
             display: block;
             margin-bottom: 0.25rem;
-            font-size: 0.875rem;
+            font-size: 0.825rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
         }
-        
-        .info-item value {
-            color: #6b7280;
+
+        .info-item .info-value {
+            color: #1f2937;
             word-break: break-all;
             font-size: 0.9rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
-        
+
         .btn {
             display: inline-block;
             padding: 0.75rem 1.5rem;
@@ -107,29 +116,31 @@
             text-decoration: none;
             border-radius: 8px;
             font-weight: 600;
-            transition: all 0.3s;
-            margin-top: 1rem;
+            transition: all 0.2s;
+            margin-top: 1.25rem;
+            margin-right: 0.5rem;
         }
-        
+
         .btn:hover {
             background: #5568d3;
-            transform: translateY(-2px);
+            transform: translateY(-1px);
         }
-        
+
         .verification-details {
-            margin-top: 1.5rem;
+            margin-top: 1.25rem;
             padding: 1rem;
             background: #f0f9ff;
             border-radius: 8px;
             font-size: 0.875rem;
             color: #075985;
+            line-height: 1.5;
         }
-        
+
         .loader {
             text-align: center;
             padding: 2rem;
         }
-        
+
         .spinner {
             border: 3px solid #f3f4f6;
             border-top: 3px solid #667eea;
@@ -139,7 +150,7 @@
             animation: spin 1s linear infinite;
             margin: 0 auto;
         }
-        
+
         @keyframes spin {
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
@@ -149,112 +160,356 @@
 <body>
     <div class="container">
         <h1>🔐 NFT Ownership Verification</h1>
-        <p class="subtitle">Cryptographic proof of NFT ownership</p>
-        
+        <p class="subtitle">Cryptographic &amp; on-chain proof of NFT ownership</p>
+
         <div id="verificationResult" class="loader">
             <div class="spinner"></div>
-            <p style="margin-top: 1rem; color: #666;">Verifying signature...</p>
+            <p style="margin-top: 1rem; color: #666;">Verifying signature and checking on-chain ownership…</p>
         </div>
     </div>
-    
-    <script src="https://cdn.ethers.io/lib/ethers-5.7.2.umd.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
     <script>
-        async function verifyOwnership() {
-            const resultDiv = document.getElementById('verificationResult');
-            
+        const NETWORKS = {
+            ethereum: {
+                name: 'Ethereum',
+                explorer: 'https://etherscan.io',
+                rpcUrls: [
+                    'https://ethereum-rpc.publicnode.com',
+                    'https://eth.llamarpc.com',
+                    'https://cloudflare-eth.com',
+                    'https://1rpc.io/eth'
+                ]
+            },
+            polygon: {
+                name: 'Polygon',
+                explorer: 'https://polygonscan.com',
+                rpcUrls: [
+                    'https://polygon-bor-rpc.publicnode.com',
+                    'https://polygon-rpc.com',
+                    'https://1rpc.io/matic'
+                ]
+            },
+            base: {
+                name: 'Base',
+                explorer: 'https://basescan.org',
+                rpcUrls: [
+                    'https://base-rpc.publicnode.com',
+                    'https://mainnet.base.org',
+                    'https://1rpc.io/base'
+                ]
+            },
+            arbitrum: {
+                name: 'Arbitrum',
+                explorer: 'https://arbiscan.io',
+                rpcUrls: [
+                    'https://arbitrum-one-rpc.publicnode.com',
+                    'https://arb1.arbitrum.io/rpc'
+                ]
+            },
+            optimism: {
+                name: 'Optimism',
+                explorer: 'https://optimistic.etherscan.io',
+                rpcUrls: [
+                    'https://optimism-rpc.publicnode.com',
+                    'https://mainnet.optimism.io'
+                ]
+            }
+        };
+
+        const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
+        const TOKEN_ID_RE = /^\d{1,78}$/;
+
+        function buildCanonicalMessage({ network, contract, tokenId, timestamp }) {
+            return [
+                'NFT Frame Studio Ownership Proof',
+                `Network: ${network}`,
+                `Contract: ${contract}`,
+                `Token ID: ${tokenId}`,
+                `Timestamp: ${timestamp}`
+            ].join('\n');
+        }
+
+        function createEl(tag, className, text) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+
+        function createStatusBox(type, heading, body) {
+            const box = createEl('div', `status ${type}`);
+            box.appendChild(createEl('h2', null, heading));
+            box.appendChild(createEl('p', null, body));
+            return box;
+        }
+
+        function createInfoGrid(entries) {
+            const grid = createEl('div', 'info-grid');
+            for (const [label, value] of entries) {
+                if (value === undefined || value === null || value === '') continue;
+                const item = createEl('div', 'info-item');
+                item.appendChild(createEl('span', 'info-label', label));
+                item.appendChild(createEl('div', 'info-value', String(value)));
+                grid.appendChild(item);
+            }
+            return grid;
+        }
+
+        function createExplorerLink(networkKey, contract, tokenId) {
+            const net = NETWORKS[networkKey] || NETWORKS.ethereum;
+            if (!ADDRESS_RE.test(contract || '') || !TOKEN_ID_RE.test(tokenId || '')) {
+                return null;
+            }
+            const a = createEl('a', 'btn', `View NFT on ${net.name} Explorer`);
+            a.href = `${net.explorer}/token/${encodeURIComponent(contract)}?a=${encodeURIComponent(tokenId)}`;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            return a;
+        }
+
+        async function checkOnChainOwnership(networkKey, contractAddress, tokenId, claimedOwner) {
+            const net = NETWORKS[networkKey] || NETWORKS.ethereum;
+            const erc721Abi = ['function ownerOf(uint256 tokenId) view returns (address)'];
+            const erc1155Abi = ['function balanceOf(address account, uint256 id) view returns (uint256)'];
+
+            for (const rpcUrl of net.rpcUrls) {
+                try {
+                    const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
+
+                    // Try ERC-721 ownerOf first
+                    try {
+                        const contract = new ethers.Contract(contractAddress, erc721Abi, provider);
+                        const currentOwner = await contract.ownerOf(tokenId);
+                        if (currentOwner && ADDRESS_RE.test(currentOwner)) {
+                            return {
+                                checked: true,
+                                standard: 'ERC-721',
+                                isCurrentOwner: currentOwner.toLowerCase() === claimedOwner.toLowerCase(),
+                                currentOwner
+                            };
+                        }
+                    } catch (_) {
+                        // Fall through to ERC-1155 check
+                    }
+
+                    // Try ERC-1155 balanceOf
+                    try {
+                        const contract1155 = new ethers.Contract(contractAddress, erc1155Abi, provider);
+                        const balance = await contract1155.balanceOf(claimedOwner, tokenId);
+                        return {
+                            checked: true,
+                            standard: 'ERC-1155',
+                            isCurrentOwner: balance.gt(0),
+                            balance: balance.toString()
+                        };
+                    } catch (_) {
+                        // Contract may not support ERC-721 or ERC-1155 on this RPC
+                    }
+                } catch (_) {
+                    // Try next RPC URL
+                }
+            }
+
+            return { checked: false };
+        }
+
+        function parseLegacyProof(rawProof, urlContract, urlTokenId) {
+            let parsed;
             try {
-                // Get URL parameters
+                parsed = JSON.parse(rawProof);
+            } catch (_) {
+                parsed = JSON.parse(decodeURIComponent(rawProof));
+            }
+
+            const contract = parsed.nftContract || urlContract || '';
+            const tokenId = String(parsed.nftTokenId ?? urlTokenId ?? '');
+            const address = parsed.address || '';
+            const signature = parsed.signature || '';
+            const message = typeof parsed.message === 'string' ? parsed.message : '';
+            const timestamp = parsed.timestamp || '';
+            const network = NETWORKS[parsed.network] ? parsed.network : 'ethereum';
+
+            if (!ADDRESS_RE.test(contract) || !TOKEN_ID_RE.test(tokenId) || !ADDRESS_RE.test(address) || !signature || !message) {
+                throw new Error('Proof payload is missing required fields or contains invalid values.');
+            }
+
+            // Prevent spoofing: URL params (if present) must match the proof payload
+            if (urlContract && urlContract.toLowerCase() !== contract.toLowerCase()) {
+                throw new Error('Proof contract does not match the QR code contract address.');
+            }
+            if (urlTokenId && String(urlTokenId) !== tokenId) {
+                throw new Error('Proof token ID does not match the QR code token ID.');
+            }
+
+            // Prevent spoofing: signed message MUST bind both the contract address and token ID
+            const msgLower = message.toLowerCase();
+            if (!msgLower.includes(contract.toLowerCase()) || !message.includes(tokenId)) {
+                throw new Error('Signed message does not reference this NFT contract and token ID.');
+            }
+
+            return { network, contract, tokenId, address, timestamp, signature, message, nftName: parsed.nftName || '' };
+        }
+
+        function renderResult(nodes) {
+            const resultDiv = document.getElementById('verificationResult');
+            resultDiv.className = '';
+            resultDiv.replaceChildren(...nodes);
+        }
+
+        async function verifyOwnership() {
+            if (typeof ethers === 'undefined') {
+                renderResult([
+                    createStatusBox('error', '❌ Library Load Error', 'Could not load ethers.js to verify this signature. Please check your connection and refresh.')
+                ]);
+                return;
+            }
+
+            try {
                 const urlParams = new URLSearchParams(window.location.search);
-                const contract = urlParams.get('contract');
-                const tokenId = urlParams.get('tokenId');
-                const proofJson = urlParams.get('proof');
-                
-                if (!proofJson) {
-                    // No proof - just show NFT info
-                    resultDiv.innerHTML = `
-                        <div class="status warning">
-                            <h2>⚠️ No Ownership Proof</h2>
-                            <p>This QR code does not contain a cryptographic ownership proof.</p>
-                        </div>
-                        <div class="info-grid">
-                            <div class="info-item">
-                                <label>Contract Address</label>
-                                <value>${contract || 'Not provided'}</value>
-                            </div>
-                            <div class="info-item">
-                                <label>Token ID</label>
-                                <value>${tokenId || 'Not provided'}</value>
-                            </div>
-                        </div>
-                        <a href="https://etherscan.io/token/${contract}?a=${tokenId}" target="_blank" class="btn">View on Etherscan</a>
-                    `;
+                const version = urlParams.get('v');
+                const legacyProofParam = urlParams.get('proof');
+
+                let proof = null;
+
+                if (version === '1') {
+                    const network = urlParams.get('n') || 'ethereum';
+                    const contract = urlParams.get('c') || '';
+                    const tokenId = urlParams.get('t') || '';
+                    const address = urlParams.get('a') || '';
+                    const timestamp = urlParams.get('ts') || '';
+                    const signature = urlParams.get('s') || '';
+
+                    if (!NETWORKS[network]) {
+                        throw new Error('Unsupported network specified in verification link.');
+                    }
+                    if (!ADDRESS_RE.test(contract) || !TOKEN_ID_RE.test(tokenId) || !ADDRESS_RE.test(address) || !timestamp || !signature) {
+                        throw new Error('Verification link is incomplete or malformed.');
+                    }
+
+                    const message = buildCanonicalMessage({ network, contract, tokenId, timestamp });
+                    proof = { network, contract, tokenId, address, timestamp, signature, message, nftName: '' };
+                } else if (legacyProofParam) {
+                    proof = parseLegacyProof(
+                        legacyProofParam,
+                        urlParams.get('contract'),
+                        urlParams.get('tokenId')
+                    );
+                } else {
+                    // No proof — display basic NFT reference
+                    const network = NETWORKS[urlParams.get('network')] ? urlParams.get('network') : 'ethereum';
+                    const contract = urlParams.get('contract') || urlParams.get('c') || '';
+                    const tokenId = urlParams.get('tokenId') || urlParams.get('t') || '';
+
+                    const nodes = [
+                        createStatusBox(
+                            'warning',
+                            '⚠️ No Ownership Proof Attached',
+                            'This QR code links to an NFT reference but does not include a cryptographic wallet signature.'
+                        ),
+                        createInfoGrid([
+                            ['Network', NETWORKS[network].name],
+                            ['Contract Address', contract || 'Not provided'],
+                            ['Token ID', tokenId || 'Not provided']
+                        ])
+                    ];
+                    const link = createExplorerLink(network, contract, tokenId);
+                    if (link) nodes.push(link);
+                    renderResult(nodes);
                     return;
                 }
-                
-                // Parse proof data
-                const proof = JSON.parse(decodeURIComponent(proofJson));
-                
-                // Verify signature
+
+                // 1. Cryptographic signature verification against the bound message
                 const recoveredAddress = ethers.utils.verifyMessage(proof.message, proof.signature);
-                const isValid = recoveredAddress.toLowerCase() === proof.address.toLowerCase();
-                
-                if (isValid) {
-                    resultDiv.innerHTML = `
-                        <div class="status success">
-                            <h2>✅ Ownership Verified!</h2>
-                            <p>The signature is cryptographically valid. This person controlled the wallet address at the time of signing.</p>
-                        </div>
-                        <div class="info-grid">
-                            <div class="info-item">
-                                <label>Owner Address</label>
-                                <value>${proof.address}</value>
-                            </div>
-                            <div class="info-item">
-                                <label>NFT Contract</label>
-                                <value>${proof.nftContract}</value>
-                            </div>
-                            <div class="info-item">
-                                <label>Token ID</label>
-                                <value>${proof.nftTokenId}</value>
-                            </div>
-                            <div class="info-item">
-                                <label>NFT Name</label>
-                                <value>${proof.nftName}</value>
-                            </div>
-                            <div class="info-item">
-                                <label>Signed On</label>
-                                <value>${new Date(proof.timestamp).toLocaleString()}</value>
-                            </div>
-                        </div>
-                        <div class="verification-details">
-                            <strong>How verification works:</strong><br>
-                            The signature was created by the private key of the wallet address shown above. 
-                            This proves that the person who created this frame had control of that wallet at the time of signing.
-                            No one can forge this signature without access to the private key.
-                        </div>
-                        <a href="https://etherscan.io/token/${proof.nftContract}?a=${proof.nftTokenId}" target="_blank" class="btn">View NFT on Etherscan</a>
-                    `;
-                } else {
-                    resultDiv.innerHTML = `
-                        <div class="status error">
-                            <h2>❌ Invalid Signature</h2>
-                            <p>The signature verification failed. This proof may have been tampered with.</p>
-                        </div>
-                    `;
+                const isSignatureValid = recoveredAddress.toLowerCase() === proof.address.toLowerCase();
+
+                if (!isSignatureValid) {
+                    renderResult([
+                        createStatusBox(
+                            'error',
+                            '❌ Invalid Signature',
+                            'The cryptographic signature does not match the claimed wallet address. This proof may have been tampered with.'
+                        )
+                    ]);
+                    return;
                 }
-                
+
+                // 2. On-chain ownership verification
+                const onChain = await checkOnChainOwnership(proof.network, proof.contract, proof.tokenId, proof.address);
+
+                let statusBox;
+                let onChainText;
+
+                if (onChain.checked && onChain.isCurrentOwner) {
+                    statusBox = createStatusBox(
+                        'success',
+                        '✅ Ownership Verified (Signature + On-Chain)',
+                        'The cryptographic signature is valid AND on-chain records confirm this wallet currently owns the NFT.'
+                    );
+                    onChainText = onChain.standard === 'ERC-1155'
+                        ? `Verified on-chain (ERC-1155 balance: ${onChain.balance})`
+                        : `Confirmed current owner (${onChain.currentOwner})`;
+                } else if (onChain.checked && !onChain.isCurrentOwner) {
+                    statusBox = createStatusBox(
+                        'warning',
+                        '⚠️ Valid Signature — Not Current On-Chain Owner',
+                        'The signer controlled this wallet when the print was created, but on-chain records show this wallet does not currently own the NFT (it may have been sold, transferred, or never owned by this wallet).'
+                    );
+                    onChainText = onChain.currentOwner
+                        ? `Current on-chain owner is ${onChain.currentOwner}`
+                        : 'Signer balance is 0 on-chain';
+                } else {
+                    statusBox = createStatusBox(
+                        'warning',
+                        '⚠️ Signature Valid — On-Chain Check Unavailable',
+                        'The cryptographic signature is valid for this NFT and wallet, but live on-chain ownership could not be queried (RPC unavailable or non-standard contract).'
+                    );
+                    onChainText = 'Could not verify on-chain';
+                }
+
+                const signedDate = proof.timestamp && !Number.isNaN(Date.parse(proof.timestamp))
+                    ? new Date(proof.timestamp).toLocaleString()
+                    : proof.timestamp;
+
+                const infoEntries = [
+                    ['Network', NETWORKS[proof.network].name],
+                    ['Signer Wallet', proof.address],
+                    ['On-Chain Status', onChainText],
+                    ['NFT Contract', proof.contract],
+                    ['Token ID', proof.tokenId]
+                ];
+                if (proof.nftName) {
+                    infoEntries.push(['NFT Name', proof.nftName]);
+                }
+                if (signedDate) {
+                    infoEntries.push(['Signed On', signedDate]);
+                }
+
+                const details = createEl('div', 'verification-details');
+                const strong = createEl('strong', null, 'How verification works: ');
+                details.appendChild(strong);
+                details.appendChild(
+                    document.createTextNode(
+                        'First, the signature is verified locally against a message containing the exact network, contract address, token ID, and timestamp. Then, this page queries public blockchain RPC nodes to check whether the signing wallet currently owns the token.'
+                    )
+                );
+
+                const nodes = [statusBox, createInfoGrid(infoEntries), details];
+                const explorerLink = createExplorerLink(proof.network, proof.contract, proof.tokenId);
+                if (explorerLink) nodes.push(explorerLink);
+                renderResult(nodes);
             } catch (error) {
                 console.error('Verification error:', error);
-                resultDiv.innerHTML = `
-                    <div class="status error">
-                        <h2>❌ Verification Error</h2>
-                        <p>Unable to verify ownership: ${error.message}</p>
-                    </div>
-                `;
+                renderResult([
+                    createStatusBox(
+                        'error',
+                        '❌ Verification Error',
+                        `Unable to verify ownership: ${error.message || 'Unknown error'}`
+                    )
+                ]);
             }
         }
-        
-        // Start verification when page loads
+
         verifyOwnership();
     </script>
 </body>

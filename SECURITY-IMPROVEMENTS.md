@@ -1,87 +1,21 @@
 # Security Improvements Summary
 
-## ✅ All Security Risks Addressed
+## Deployed Fixes
 
-### Changes Deployed:
-
-#### 1. **Content Security Policy (CSP)**
-- Added strict CSP meta tag to [index.html](index.html#L7)
-- Restricts script sources to prevent unauthorized code execution
-- Allows only necessary external connections (blockchain RPC, AI APIs)
-
-#### 2. **XSS Protection**
-- **Fixed:** Pricing display now uses safe DOM manipulation instead of innerHTML
-- **Fixed:** Chat messages are HTML-sanitized before display
-- Prevents malicious code injection through user inputs
-
-#### 3. **API Key Security**
-- **Added:** XOR-based encryption for API keys in localStorage
-- Keys are no longer stored in plain text
-- Automatic migration from old unencrypted keys
-- **Warning notice** prominently displayed to users
-
-#### 4. **Rate Limiting**
-- AI API calls limited to 10 per minute
-- Prevents abuse and cost overruns
-- Client-side enforcement with user-friendly error messages
-
-#### 5. **Enhanced Input Validation**
-- Contract address format validation (0x + 40 hex chars)
-- Token ID numeric validation
-- Token ID length check (max 78 digits for uint256)
-
-#### 6. **Privacy & Security Notice**
-- Prominent footer notice explaining data handling
-- Warns users about API key security
-- Transparency about blockchain RPC usage
-
-#### 7. **.gitignore Added**
-- Prevents accidental commit of sensitive files
-- Excludes credentials, keys, local configs
-
----
-
-## 🔒 Security Posture
-
-### Strengths:
-✅ Client-side only (no server vulnerabilities)  
-✅ No user authentication or database  
-✅ HTTPS enforced by GitHub Pages  
-✅ Open source and auditable  
-✅ No collection of personal data  
-
-### Remaining Considerations:
-⚠️ API keys still accessible via dev tools (inherent limitation of client-side apps)  
-⚠️ Users should use restricted, low-limit API keys  
-⚠️ Local Ollama recommended over cloud APIs for privacy  
-
----
-
-## 📍 Live Site
-**URL:** https://iedmonds20.github.io/nft_frame_generator/
-
-**Note:** GitHub Pages deployment takes 1-2 minutes to update after push.
-
----
-
-## 📋 Files Modified
-
-- [index.html](index.html) - Added CSP and security notice
-- [app.js](app.js) - API key encryption, rate limiting, XSS fixes
-- [.gitignore](.gitignore) - Prevent sensitive file commits
-- [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md) - Full security audit
-
----
-
-## 🎯 User Recommendations
-
-**If using AI Assistant:**
-1. Use restricted API keys with spending limits
-2. Never use production/funded keys
-3. Clear browser data after use
-4. Consider local Ollama instead
-
-**General Users:**
-- App works entirely in browser
-- No personal data collected
-- All NFT data is publicly accessible anyway
+1. **Removed Hardcoded Secrets (`app.js`)**
+   - Deleted hardcoded Hugging Face token and deprecated Web3.Storage JWT.
+   - AI providers and Pinata IPFS uploads now use user-supplied credentials only (with offline Quick Style Presets available without any key).
+2. **Eliminated XSS Vectors (`verify.html`, `app.js`)**
+   - Replaced all untrusted `innerHTML` rendering in `verify.html`, wallet NFT cards, chat messages, and pricing cards with `document.createElement` / `textContent`.
+   - Added strict format validation for addresses, token IDs, and media/explorer URLs.
+3. **Hardened Ownership Verification (`verify.html`, `app.js`)**
+   - Switched QR proofs to a compact canonical v1 format binding `network`, `contract`, `tokenId`, and `timestamp` (retaining strict legacy proof verification).
+   - Added live on-chain `ownerOf` (ERC-721) and `balanceOf` (ERC-1155) verification with multi-RPC fallback.
+   - Ensured high-res downloads include the ownership proof QR code and cleared stale proofs when loading a new NFT.
+4. **Content Security Policy & Link Hygiene (`index.html`, `verify.html`)**
+   - Added CSP `<meta>` tags to both `index.html` and `verify.html`.
+   - Removed inline `onclick` modal handlers and added `rel="noopener noreferrer"` on all external links.
+5. **MCP Server Hardening (`mcp-server.js`)**
+   - Sandboxed `outputPath` writes to `.png` files inside `MCP_OUTPUT_DIR` (or `cwd`).
+   - Switched all server logs to `console.error` so stdio JSON-RPC is never corrupted.
+   - Returned native MCP `image` content blocks when `outputPath` is omitted.

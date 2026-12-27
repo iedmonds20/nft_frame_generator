@@ -1,63 +1,33 @@
 # Security Assessment - NFT Frame Studio
 
-## Identified Risks
+## Resolved Risks
 
-### 1. ⚠️ HIGH: Unencrypted API Keys in localStorage
-- **Issue**: API keys for OpenAI/Anthropic stored in plain text in localStorage
-- **Risk**: Keys accessible via browser dev tools, XSS attacks, or malicious extensions
-- **Fix**: ✅ APPLIED - Added basic XOR encryption + prominent security warning
+### 1. CRITICAL: Hardcoded API Tokens in Client-Side Code
+- **Issue**: A Hugging Face token (`getDefaultToken()`) and a Web3.Storage JWT Bearer token (`uploadToIPFS()`) were committed to `app.js`.
+- **Fix**: Removed all hardcoded secrets from client code. AI providers and Pinata IPFS uploads now require user-supplied tokens stored locally in the browser (or local Ollama). **Action required by repo owner**: revoke the previously committed Hugging Face and Web3.Storage tokens.
 
-### 2. ⚠️ MEDIUM: XSS Vulnerability via innerHTML
-- **Issue**: Using innerHTML with user-controlled content in pricing display and chat messages
-- **Risk**: Potential XSS injection if data contains malicious HTML/JS
-- **Fix**: ✅ APPLIED - Replaced innerHTML with DOM creation and added HTML sanitization
+### 2. CRITICAL: Reflected & DOM XSS via `innerHTML`
+- **Issue**: `verify.html` interpolated URL parameters and JSON proof fields into `innerHTML`, and `app.js` interpolated untrusted NFT metadata into `innerHTML` in wallet browsing and pricing.
+- **Fix**: Replaced all dynamic `innerHTML` usage in `verify.html` and `app.js` with safe DOM creation (`document.createElement` + `textContent`) and strict URL/address validation.
 
-### 3. ⚠️ LOW: No Content Security Policy (CSP)
-- **Issue**: No CSP headers to prevent unauthorized script execution
-- **Risk**: Makes XSS attacks easier to execute
-- **Fix**: ✅ APPLIED - Added CSP meta tag restricting script sources
+### 3. CRITICAL: Spoofable Ownership Proof Verification
+- **Issue**: `verify.html` checked only that `signature` matched `message` for `address` without confirming `message` referenced the NFT or checking on-chain ownership.
+- **Fix**: Signatures now use a deterministic canonical message binding network, contract address, token ID, and timestamp; `verify.html` reconstructs/validates the message binding and performs live on-chain `ownerOf` / `balanceOf` verification across multiple RPC endpoints.
 
-### 4. ⚠️ LOW: External RPC Endpoint Privacy
-- **Issue**: Using public RPC endpoint (eth.llamarpc.com) for blockchain queries
-- **Risk**: RPC provider can see IP addresses and NFT lookups
-- **Fix**: ✅ APPLIED - Added privacy notice in footer
+### 4. HIGH: MCP Server Path Traversal & Stdio Corruption
+- **Issue**: `mcp-server.js` wrote directly to arbitrary `outputPath` values and logged to `stdout` (`console.log`), corrupting the MCP stdio JSON-RPC stream.
+- **Fix**: Restricted `outputPath` to `.png` files inside `MCP_OUTPUT_DIR` (defaults to `process.cwd()`) and routed all server logs to `stderr`.
 
-### 5. ⚠️ LOW: No Rate Limiting
-- **Issue**: No rate limiting on API calls
-- **Risk**: Potential API abuse or cost overruns
-- **Fix**: ✅ APPLIED - Added client-side rate limiting (10 calls/minute)
+### 5. MEDIUM: Missing Content Security Policy (CSP) & `noopener`
+- **Issue**: `index.html` and `verify.html` had no CSP meta tag and external `target="_blank"` links lacked `rel="noopener noreferrer"`.
+- **Fix**: Added CSP meta tags to both `index.html` and `verify.html`, removed inline `onclick` modal handlers, and added `rel="noopener noreferrer"` to all external links.
 
-### 6. ⚠️ LOW: Insufficient Input Validation
-- **Issue**: Basic validation but could be more robust
-- **Risk**: Malformed inputs could cause errors
-- **Fix**: ✅ APPLIED - Enhanced validation for token IDs
-
-## ✅ GOOD: Security Strengths
-
-- **Client-side only**: No server-side vulnerabilities, no database to compromise
-- **No authentication**: Users don't need to create accounts
-- **Open source**: Code is transparent and auditable
-- **HTTPS**: GitHub Pages enforces HTTPS automatically
-
-## Fixes Applied
-
-1. ✅ Content Security Policy (CSP) meta tag added
-2. ✅ XSS protection via HTML sanitization and safe DOM manipulation
-3. ✅ API key obfuscation using XOR encryption
-4. ✅ Rate limiting for AI API calls (10/minute)
-5. ✅ Enhanced input validation for contract addresses and token IDs
-6. ✅ Security notice displayed in footer
-7. ✅ .gitignore added to prevent accidental secret commits
+### 6. LOW: Client-Side API Keys in `localStorage`
+- **Issue**: Optional user-supplied AI/Pinata keys stored in `localStorage` remain accessible to same-origin scripts/DevTools.
+- **Mitigation**: Kept prominent user warning to use restricted, low-limit keys only or local Ollama; eliminated XSS vectors and added CSP.
 
 ## User Recommendations
 
-**For AI Assistant Users:**
-- ⚠️ Use restricted API keys with low spending limits
-- ⚠️ Never use production or funded API keys
-- ⚠️ Clear browser data after use to remove stored keys
-- ⚠️ Consider using local Ollama instead of cloud APIs
-
-**General Users:**
-- ✅ All NFT data is publicly accessible on blockchain
-- ✅ No personal data is collected or transmitted
-- ✅ App works offline after initial load
+- Revoke any previously committed tokens on Hugging Face / Web3.Storage.
+- Use restricted, low-limit API keys when configuring browser-side AI or Pinata IPFS uploads, or use local Ollama.
+- Clear browser storage to remove saved keys at any time.
