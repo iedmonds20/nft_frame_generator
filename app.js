@@ -67,20 +67,30 @@ const IPFS_GATEWAYS = [
 const CRYPTOPUNKS_CONTRACT = '0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb';
 const CRYPTOPUNKS_DATA_CONTRACT = '0x16F5A35647D6F03D5D3da7b35409D65ba03aF3B2';
 
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const BORDER_STEPS = [0.5, 1, 2, 3, 4];
+const QR_SIZE_STEPS = ['small', 'medium', 'large'];
+
 const VALID_FRAME_MATERIALS = new Set([
     'wood-black', 'wood-walnut', 'wood-oak',
     'metal-gold', 'metal-silver', 'metal-bronze', 'metal-black', 'match-mat'
 ]);
-const VALID_MAT_COLORS = new Set([
-    '#ffffff', '#f5f5dc', '#000000', '#2c2c2c', '#8b4513', '#4169e1', '#dc143c'
-]);
 const VALID_QR_POSITIONS = new Set(['bottom-left', 'bottom-center', 'bottom-right']);
-const VALID_QR_SIZES = new Set(['small', 'medium', 'large']);
-const VALID_QR_BORDER_COLORS = new Set([
-    '#ffd700', '#c0c0c0', '#000000', '#ffffff', '#cd7f32', '#ff0000', '#0000ff', 'match-mat'
-]);
+const VALID_QR_SIZES = new Set(QR_SIZE_STEPS);
 const VALID_QR_BORDER_WIDTHS = new Set([0.05, 0.1, 0.15, 0.2]);
-const VALID_BORDER_SIZES = new Set([0.5, 1, 2, 3, 4]);
+const VALID_BORDER_SIZES = new Set(BORDER_STEPS);
+const VALID_EXPORT_STYLES = new Set(['flat', 'textured']);
+
+const MATERIAL_LABELS = {
+    'wood-black': 'Black Wood',
+    'wood-walnut': 'Walnut',
+    'wood-oak': 'Oak',
+    'metal-gold': 'Gold Metal',
+    'metal-silver': 'Silver Metal',
+    'metal-bronze': 'Bronze Metal',
+    'metal-black': 'Black Metal',
+    'match-mat': 'Match Mat'
+};
 
 const POPULAR_COLLECTIONS = [
     { name: 'Bored Ape Yacht Club', contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D', network: 'ethereum', icon: '🐵', description: 'The iconic BAYC collection' },
@@ -109,7 +119,7 @@ const state = {
     selectedSize: { width: 16, height: 20 },
     borderSize: 2,
     frameMaterial: 'metal-gold',
-    exportStyle: 'flat', // 'flat' or 'textured'
+    exportStyle: 'flat',
     exportDpi: isMobileDevice ? 150 : 300,
     qrPosition: 'bottom-center',
     qrSize: 'medium',
@@ -120,10 +130,115 @@ const state = {
     tokenId: '',
     network: 'ethereum',
     ownershipProof: null,
-    customImageObjectUrl: null
+    customImageObjectUrl: null,
+    artworkAnalysis: null // { palette: ['#...'], isDark, isWarm, thumbnailDataUrl }
 };
 
 let collectionsInitialized = false;
+const undoStack = [];
+const redoStack = [];
+const MAX_HISTORY = 30;
+let aiChatHistory = []; // Multi-turn memory: [{ role: 'user'|'assistant', content: string }]
+
+// ==================== UNDO / REDO HISTORY ====================
+
+function captureFrameSnapshot() {
+    return {
+        selectedSize: { ...state.selectedSize },
+        borderSize: state.borderSize,
+        frameMaterial: state.frameMaterial,
+        exportStyle: state.exportStyle,
+        exportDpi: state.exportDpi,
+        qrPosition: state.qrPosition,
+        qrSize: state.qrSize,
+        qrBorderColor: state.qrBorderColor,
+        qrBorderWidth: state.qrBorderWidth,
+        matColor: state.matColor
+    };
+}
+
+function restoreFrameSnapshot(snap) {
+    if (!snap) return;
+    state.selectedSize = { ...snap.selectedSize };
+    state.borderSize = snap.borderSize;
+    state.frameMaterial = snap.frameMaterial;
+    state.exportStyle = snap.exportStyle;
+    state.exportDpi = snap.exportDpi;
+    state.qrPosition = snap.qrPosition;
+    state.qrSize = snap.qrSize;
+    state.qrBorderColor = snap.qrBorderColor;
+    state.qrBorderWidth = snap.qrBorderWidth;
+    state.matColor = snap.matColor;
+}
+
+function pushUndoSnapshot(beforeSnapshot) {
+    undoStack.push(beforeSnapshot);
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack.length = 0;
+    updateUndoRedoButtons();
+}
+
+function updateUndoRedoButtons() {
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+    if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+    if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+}
+
+async function undoFrameChange() {
+    if (undoStack.length === 0) return false;
+    redoStack.push(captureFrameSnapshot());
+    restoreFrameSnapshot(undoStack.pop());
+    updateUndoRedoButtons();
+    syncUIWithState();
+    await generatePreview();
+    return true;
+}
+
+async function redoFrameChange() {
+    if (redoStack.length === 0) return false;
+    undoStack.push(captureFrameSnapshot());
+    restoreFrameSnapshot(redoStack.pop());
+    updateUndoRedoButtons();
+    syncUIWithState();
+    await generatePreview();
+    return true;
+}
+
+function computeDiffChips(before, after) {
+    const chips = [];
+    if (before.selectedSize.width !== after.selectedSize.width || before.selectedSize.height !== after.selectedSize.height) {
+        chips.push(`Size: ${before.selectedSize.width}×${before.selectedSize.height} → ${after.selectedSize.width}×${after.selectedSize.height}"`);
+    }
+    if (before.borderSize !== after.borderSize) {
+        chips.push(`Border: ${before.borderSize}" → ${after.borderSize}"`);
+    }
+    if (before.frameMaterial !== after.frameMaterial) {
+        chips.push(`Frame: ${MATERIAL_LABELS[before.frameMaterial] || before.frameMaterial} → ${MATERIAL_LABELS[after.frameMaterial] || after.frameMaterial}`);
+    }
+    if (before.exportStyle !== after.exportStyle) {
+        chips.push(`Finish: ${before.exportStyle} → ${after.exportStyle}`);
+    }
+    if (before.matColor.toLowerCase() !== after.matColor.toLowerCase()) {
+        chips.push(`Mat: ${before.matColor} → ${after.matColor}`);
+    }
+    if (before.qrPosition !== after.qrPosition) {
+        chips.push(`QR Pos: ${after.qrPosition}`);
+    }
+    if (before.qrSize !== after.qrSize) {
+        chips.push(`QR Size: ${after.qrSize}`);
+    }
+    if (before.qrBorderColor.toLowerCase() !== after.qrBorderColor.toLowerCase()) {
+        chips.push(`QR Border: ${after.qrBorderColor}`);
+    }
+    if (before.qrBorderWidth !== after.qrBorderWidth) {
+        chips.push(`QR Width: ${after.qrBorderWidth}`);
+    }
+    if (before.exportDpi !== after.exportDpi) {
+        chips.push(`DPI: ${after.exportDpi}`);
+    }
+    return chips;
+}
 
 // ==================== INITIALIZATION ====================
 
@@ -132,33 +247,33 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeAIAssistant();
     initializeCollections();
     syncUIWithState();
+    updateUndoRedoButtons();
+    updateAiModeBadge();
 
-    // Check ethers.js loaded
     if (typeof ethers === 'undefined') {
         showError('Failed to load ethers.js library. Please refresh the page.');
     }
 
-    // Close modals on Escape key or backdrop click
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             closeWalletModal();
             closeWcQrModal();
         }
+        // Ctrl/Cmd+Z for Undo when not typing in an input
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+            e.preventDefault();
+            if (e.shiftKey) redoFrameChange();
+            else undoFrameChange();
+        }
     });
 
-    const walletModal = document.getElementById('walletPickerModal');
-    if (walletModal) {
-        walletModal.addEventListener('click', (e) => {
-            if (e.target === e.currentTarget) closeWalletModal();
-        });
-    }
+    document.getElementById('walletPickerModal')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeWalletModal();
+    });
 
-    const wcModal = document.getElementById('wcQrModal');
-    if (wcModal) {
-        wcModal.addEventListener('click', (e) => {
-            if (e.target === e.currentTarget) closeWcQrModal();
-        });
-    }
+    document.getElementById('wcQrModal')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeWcQrModal();
+    });
 });
 
 function switchTab(targetTab) {
@@ -169,120 +284,149 @@ function switchTab(targetTab) {
     });
 
     document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'));
-    const targetEl = document.getElementById(`${targetTab}-tab`);
-    if (targetEl) targetEl.classList.remove('hidden');
+    document.getElementById(`${targetTab}-tab`)?.classList.remove('hidden');
+}
+
+function switchStudioTab(targetTab) {
+    document.querySelectorAll('.studio-tab-btn').forEach(b => {
+        const isActive = b.dataset.studioTab === targetTab;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', String(isActive));
+    });
+
+    document.querySelectorAll('.studio-tab-content').forEach(content => content.classList.add('hidden'));
+    document.getElementById(`studio-${targetTab}-tab`)?.classList.remove('hidden');
+}
+
+function mutateFrameWithHistory(mutator) {
+    const before = captureFrameSnapshot();
+    mutator();
+    const after = captureFrameSnapshot();
+    if (computeDiffChips(before, after).length > 0) {
+        pushUndoSnapshot(before);
+    }
+    syncUIWithState();
+    generatePreview();
 }
 
 function initializeEventListeners() {
-    // Tab switching
+    // Step 1 Tabs
     document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const targetTab = e.currentTarget.dataset.tab;
-            switchTab(targetTab);
-        });
+        btn.addEventListener('click', (e) => switchTab(e.currentTarget.dataset.tab));
     });
 
-    // Load NFT (manual entry)
+    // Studio Left Panel Tabs
+    document.querySelectorAll('.studio-tab-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => switchStudioTab(e.currentTarget.dataset.studioTab));
+    });
+
+    // Load buttons
     document.getElementById('loadNftBtn')?.addEventListener('click', loadNFT);
-
-    // Load wallet NFTs
     document.getElementById('loadWalletBtn')?.addEventListener('click', loadWalletNFTs);
-
-    // Load custom image
     document.getElementById('loadCustomImageBtn')?.addEventListener('click', loadCustomImage);
+
+    // Undo / Redo
+    document.getElementById('undoBtn')?.addEventListener('click', undoFrameChange);
+    document.getElementById('redoBtn')?.addEventListener('click', redoFrameChange);
+
+    // Auto-Match & Suggest 3 Looks
+    document.getElementById('autoMatchBtn')?.addEventListener('click', () => runAutoMatchArtwork(true));
+    document.getElementById('suggestThreeBtn')?.addEventListener('click', () => runAutoMatchArtwork(false));
 
     // Size selection
     document.querySelectorAll('.size-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             const target = e.currentTarget;
-            state.selectedSize = {
-                width: parseInt(target.dataset.width, 10),
-                height: parseInt(target.dataset.height, 10)
-            };
-            syncUIWithState();
-            generatePreview();
+            mutateFrameWithHistory(() => {
+                state.selectedSize = {
+                    width: parseInt(target.dataset.width, 10),
+                    height: parseInt(target.dataset.height, 10)
+                };
+            });
         });
     });
 
     // Border size
     document.querySelectorAll('[data-border]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.borderSize = parseFloat(e.currentTarget.dataset.border);
-            syncUIWithState();
-            generatePreview();
+            const val = parseFloat(e.currentTarget.dataset.border);
+            mutateFrameWithHistory(() => { state.borderSize = val; });
         });
     });
 
     // Frame material
     document.querySelectorAll('[data-material]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.frameMaterial = e.currentTarget.dataset.material;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.material;
+            mutateFrameWithHistory(() => { state.frameMaterial = val; });
         });
     });
 
     // Export frame finish
     document.querySelectorAll('[data-export-style]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.exportStyle = e.currentTarget.dataset.exportStyle;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.exportStyle;
+            mutateFrameWithHistory(() => { state.exportStyle = val; });
         });
     });
 
     // Export DPI
     document.querySelectorAll('[data-export-dpi]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.exportDpi = parseInt(e.currentTarget.dataset.exportDpi, 10);
+            const val = parseInt(e.currentTarget.dataset.exportDpi, 10);
+            const before = captureFrameSnapshot();
+            state.exportDpi = val;
+            if (before.exportDpi !== val) pushUndoSnapshot(before);
             syncUIWithState();
-            updateExportDimensionsInfo();
         });
     });
 
     // QR position
     document.querySelectorAll('[data-qr-position]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.qrPosition = e.currentTarget.dataset.qrPosition;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.qrPosition;
+            mutateFrameWithHistory(() => { state.qrPosition = val; });
         });
     });
 
     // QR size
     document.querySelectorAll('[data-qr-size]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.qrSize = e.currentTarget.dataset.qrSize;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.qrSize;
+            mutateFrameWithHistory(() => { state.qrSize = val; });
         });
     });
 
-    // QR border color
+    // QR border color & custom picker
     document.querySelectorAll('[data-qr-border-color]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.qrBorderColor = e.currentTarget.dataset.qrBorderColor;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.qrBorderColor;
+            mutateFrameWithHistory(() => { state.qrBorderColor = val; });
         });
+    });
+    document.getElementById('customQrBorderColorPicker')?.addEventListener('change', (e) => {
+        const val = e.target.value.toLowerCase();
+        mutateFrameWithHistory(() => { state.qrBorderColor = val; });
     });
 
     // QR border width
     document.querySelectorAll('[data-qr-border-width]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.qrBorderWidth = parseFloat(e.currentTarget.dataset.qrBorderWidth);
-            syncUIWithState();
-            generatePreview();
+            const val = parseFloat(e.currentTarget.dataset.qrBorderWidth);
+            mutateFrameWithHistory(() => { state.qrBorderWidth = val; });
         });
     });
 
-    // Mat board color
+    // Mat board color & custom picker
     document.querySelectorAll('[data-mat-color]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            state.matColor = e.currentTarget.dataset.matColor;
-            syncUIWithState();
-            generatePreview();
+            const val = e.currentTarget.dataset.matColor;
+            mutateFrameWithHistory(() => { state.matColor = val; });
         });
+    });
+    document.getElementById('customMatColorPicker')?.addEventListener('change', (e) => {
+        const val = e.target.value.toLowerCase();
+        mutateFrameWithHistory(() => { state.matColor = val; });
     });
 
     // Preview, Download, IPFS
@@ -297,9 +441,7 @@ function initializeEventListeners() {
     document.getElementById('closeWalletModalBtn')?.addEventListener('click', closeWalletModal);
     document.getElementById('closeWcQrModalBtn')?.addEventListener('click', closeWcQrModal);
     document.querySelectorAll('[data-wallet-option]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            walletPickerSelect(e.currentTarget.dataset.walletOption);
-        });
+        btn.addEventListener('click', (e) => walletPickerSelect(e.currentTarget.dataset.walletOption));
     });
 }
 
@@ -336,7 +478,7 @@ function syncUIWithState() {
     });
 
     document.querySelectorAll('[data-qr-border-color]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.qrBorderColor === state.qrBorderColor);
+        btn.classList.toggle('active', btn.dataset.qrBorderColor.toLowerCase() === state.qrBorderColor.toLowerCase());
     });
 
     document.querySelectorAll('[data-qr-border-width]').forEach(btn => {
@@ -344,8 +486,14 @@ function syncUIWithState() {
     });
 
     document.querySelectorAll('[data-mat-color]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.matColor === state.matColor);
+        btn.classList.toggle('active', btn.dataset.matColor.toLowerCase() === state.matColor.toLowerCase());
     });
+
+    const matPicker = document.getElementById('customMatColorPicker');
+    if (matPicker && HEX_COLOR_RE.test(state.matColor)) matPicker.value = state.matColor;
+
+    const qrPicker = document.getElementById('customQrBorderColorPicker');
+    if (qrPicker && HEX_COLOR_RE.test(state.qrBorderColor)) qrPicker.value = state.qrBorderColor;
 
     updateSelectedInfo();
     updateExportDimensionsInfo();
@@ -363,7 +511,7 @@ function updateExportDimensionsInfo() {
     if (!el) return;
     const wPx = state.selectedSize.width * state.exportDpi;
     const hPx = state.selectedSize.height * state.exportDpi;
-    el.textContent = `Export size: ${wPx.toLocaleString()} × ${hPx.toLocaleString()} px (${state.selectedSize.width}" × ${state.selectedSize.height}" at ${state.exportDpi} DPI)`;
+    el.textContent = `${wPx.toLocaleString()} × ${hPx.toLocaleString()} px • ${state.selectedSize.width}" × ${state.selectedSize.height}" @ ${state.exportDpi} DPI • ${MATERIAL_LABELS[state.frameMaterial] || state.frameMaterial}`;
 }
 
 function resetOwnershipProof() {
@@ -379,14 +527,307 @@ function resetOwnershipProof() {
     }
 }
 
-function showWorkflowSections(isCustomImage = false) {
-    document.getElementById('nft-preview-section')?.classList.remove('hidden');
-    document.getElementById('ai-assistant-section')?.classList.remove('hidden');
-    document.getElementById('size-selection-section')?.classList.remove('hidden');
-    document.getElementById('frame-customization-section')?.classList.remove('hidden');
-    document.getElementById('preview-section')?.classList.remove('hidden');
+function showStudioWorkspace(isCustomImage = false) {
+    document.getElementById('studio-workspace')?.classList.remove('hidden');
     document.getElementById('ownershipProofBlock')?.classList.toggle('hidden', isCustomImage);
-    document.getElementById('nft-preview-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('studio-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ==================== ARTWORK COLOR EXTRACTION & AUTO-MATCH ====================
+
+function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+
+function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16)
+    ];
+}
+
+function relativeLuminance(r, g, b) {
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+function blendHex(hex, targetHex, ratio) {
+    const [r1, g1, b1] = hexToRgb(hex);
+    const [r2, g2, b2] = hexToRgb(targetHex);
+    return rgbToHex(
+        r1 + (r2 - r1) * ratio,
+        g1 + (g2 - g1) * ratio,
+        b1 + (b2 - b1) * ratio
+    );
+}
+
+function extractArtworkAnalysis(img) {
+    try {
+        // 1. Sample 64x64 grid for palette quantization
+        const sampleCanvas = document.createElement('canvas');
+        sampleCanvas.width = 64;
+        sampleCanvas.height = 64;
+        const sctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(img, 0, 0, 64, 64);
+        const { data } = sctx.getImageData(0, 0, 64, 64);
+
+        const buckets = new Map();
+        let lumSum = 0;
+        let warmSum = 0;
+        let pixelCount = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+            const a = data[i + 3];
+            if (a < 128) continue;
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            lumSum += relativeLuminance(r, g, b);
+            warmSum += (r - b) / 255;
+            pixelCount++;
+
+            // Quantize to 24-level steps per channel
+            const qr = Math.round(r / 24) * 24;
+            const qg = Math.round(g / 24) * 24;
+            const qb = Math.round(b / 24) * 24;
+            const key = `${qr},${qg},${qb}`;
+            const prev = buckets.get(key) || { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+            prev.count++;
+            prev.rSum += r;
+            prev.gSum += g;
+            prev.bSum += b;
+            buckets.set(key, prev);
+        }
+
+        const sorted = [...buckets.values()]
+            .map(b => ({
+                count: b.count,
+                r: b.rSum / b.count,
+                g: b.gSum / b.count,
+                b: b.bSum / b.count,
+                sat: Math.max(b.rSum, b.gSum, b.bSum) / b.count - Math.min(b.rSum, b.gSum, b.bSum) / b.count
+            }))
+            .sort((a, b) => b.count - a.count);
+
+        const distinct = [];
+        for (const c of sorted) {
+            const tooClose = distinct.some(d => Math.hypot(d.r - c.r, d.g - c.g, d.b - c.b) < 48);
+            if (!tooClose) distinct.push(c);
+            if (distinct.length >= 5) break;
+        }
+
+        // Pick most vivid accent from distinct colors
+        const vividSorted = [...distinct].sort((a, b) => b.sat - a.sat);
+        const palette = distinct.map(c => rgbToHex(c.r, c.g, c.b));
+        const accentHex = vividSorted[0] ? rgbToHex(vividSorted[0].r, vividSorted[0].g, vividSorted[0].b) : '#ffd700';
+
+        // 2. Build compact 256x256 JPEG thumbnail for optional Vision LLMs
+        const thumbCanvas = document.createElement('canvas');
+        thumbCanvas.width = 256;
+        thumbCanvas.height = 256;
+        const tctx = thumbCanvas.getContext('2d');
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, 256, 256);
+        const ratio = Math.min(256 / img.width, 256 / img.height);
+        const dw = img.width * ratio;
+        const dh = img.height * ratio;
+        tctx.drawImage(img, (256 - dw) / 2, (256 - dh) / 2, dw, dh);
+        const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.78);
+
+        return {
+            palette: palette.length ? palette : ['#2c2c2c', '#ffd700', '#ffffff'],
+            dominant: palette[0] || '#2c2c2c',
+            secondary: palette[1] || palette[0] || '#ffffff',
+            accent: accentHex,
+            isDark: pixelCount > 0 ? (lumSum / pixelCount) < 0.45 : false,
+            isWarm: pixelCount > 0 ? (warmSum / pixelCount) >= 0 : true,
+            thumbnailDataUrl
+        };
+    } catch (err) {
+        console.warn('Could not extract artwork palette (likely tainted canvas):', err.message);
+        return null;
+    }
+}
+
+function renderArtworkPaletteBar(analysis) {
+    const section = document.getElementById('artworkPaletteSection');
+    const container = document.getElementById('artworkPaletteSwatches');
+    if (!section || !container) return;
+
+    if (!analysis || !analysis.palette?.length) {
+        section.classList.add('hidden');
+        return;
+    }
+
+    container.replaceChildren();
+    analysis.palette.forEach(hex => {
+        const swatch = document.createElement('button');
+        swatch.className = 'palette-swatch';
+        swatch.style.backgroundColor = hex;
+        swatch.title = `Use ${hex} as Mat Board Color`;
+        swatch.setAttribute('aria-label', `Apply ${hex} as mat color`);
+        swatch.addEventListener('click', () => {
+            mutateFrameWithHistory(() => { state.matColor = hex; });
+            addChatMessage('assistant', `Applied artwork swatch ${hex} to the mat board.`, {
+                diffChips: [`Mat: ${hex}`],
+                canUndo: true
+            });
+        });
+        container.appendChild(swatch);
+    });
+
+    section.classList.remove('hidden');
+}
+
+function generateArtworkStyleSuggestions(analysis) {
+    const a = analysis || {
+        dominant: '#2c2c2c',
+        secondary: '#8b5cf6',
+        accent: '#ffd700',
+        isDark: false,
+        isWarm: true
+    };
+
+    const softTintedMat = a.isDark
+        ? blendHex(a.dominant, '#111827', 0.55)
+        : blendHex(a.dominant, '#ffffff', 0.78);
+
+    const complementFrame = a.isWarm
+        ? (a.isDark ? 'metal-gold' : 'wood-walnut')
+        : (a.isDark ? 'metal-silver' : 'metal-black');
+
+    const complementMat = a.isWarm ? '#f5f5dc' : '#ffffff';
+
+    return [
+        {
+            name: 'Gallery Harmony',
+            description: `${a.isWarm ? 'Warm' : 'Cool'} gallery pairing with artwork-accent QR border`,
+            changes: {
+                frameMaterial: complementFrame,
+                matColor: complementMat,
+                qrBorderColor: a.accent,
+                borderSize: 2,
+                qrBorderWidth: 0.1
+            }
+        },
+        {
+            name: 'Artwork Color-Match',
+            description: `Custom tinted mat (${softTintedMat}) pulled directly from your NFT`,
+            changes: {
+                frameMaterial: a.isDark ? 'metal-gold' : 'wood-black',
+                matColor: softTintedMat,
+                qrBorderColor: a.accent,
+                borderSize: 2,
+                qrBorderWidth: 0.15
+            }
+        },
+        {
+            name: 'High-Contrast Museum',
+            description: a.isDark ? 'Crisp archival white mat makes dark art pop' : 'Deep charcoal mat creates dramatic museum contrast',
+            changes: {
+                frameMaterial: a.isDark ? 'metal-black' : 'metal-gold',
+                matColor: a.isDark ? '#ffffff' : '#2c2c2c',
+                qrBorderColor: a.isDark ? '#000000' : '#ffd700',
+                borderSize: 2,
+                qrBorderWidth: 0.1
+            }
+        }
+    ];
+}
+
+function renderStyleSuggestionsTray(suggestions) {
+    const tray = document.getElementById('styleSuggestionsTray');
+    if (!tray) return;
+    if (!Array.isArray(suggestions) || suggestions.length === 0) {
+        tray.classList.add('hidden');
+        return;
+    }
+
+    tray.replaceChildren();
+    suggestions.slice(0, 3).forEach((s) => {
+        const card = document.createElement('button');
+        card.className = 'style-suggestion-card';
+        card.type = 'button';
+
+        const title = document.createElement('div');
+        title.className = 'style-card-title';
+        title.textContent = s.name || 'Suggested Look';
+
+        const desc = document.createElement('div');
+        desc.className = 'style-card-desc';
+        desc.textContent = s.description || '';
+
+        const swatches = document.createElement('div');
+        swatches.className = 'style-card-swatches';
+
+        const frameCol = s.changes?.frameMaterial === 'match-mat'
+            ? (s.changes?.matColor || state.matColor)
+            : getFrameColor(s.changes?.frameMaterial || state.frameMaterial);
+        const matCol = s.changes?.matColor || state.matColor;
+        const qrCol = s.changes?.qrBorderColor === 'match-mat'
+            ? matCol
+            : (s.changes?.qrBorderColor || state.qrBorderColor);
+
+        [
+            [frameCol, 'Frame'],
+            [matCol, 'Mat'],
+            [qrCol, 'QR Border']
+        ].forEach(([color, label]) => {
+            const dot = document.createElement('span');
+            dot.className = 'style-card-dot';
+            dot.style.backgroundColor = color;
+            dot.title = `${label}: ${color}`;
+            swatches.appendChild(dot);
+        });
+
+        const tag = document.createElement('span');
+        tag.className = 'style-card-tag';
+        tag.textContent = 'Apply →';
+        swatches.appendChild(tag);
+
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(swatches);
+
+        card.addEventListener('click', async () => {
+            tray.querySelectorAll('.style-suggestion-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+            const diffChips = await applyFrameChanges(s.changes || {});
+            addChatMessage('assistant', `Applied "${s.name}" look.`, {
+                diffChips,
+                canUndo: diffChips.length > 0
+            });
+        });
+
+        tray.appendChild(card);
+    });
+
+    tray.classList.remove('hidden');
+}
+
+async function runAutoMatchArtwork(applyFirst = true) {
+    if (!state.nftData) {
+        showError('Load an NFT or custom image first to auto-match colors.');
+        return;
+    }
+
+    switchStudioTab('ai');
+    const suggestions = generateArtworkStyleSuggestions(state.artworkAnalysis);
+    renderStyleSuggestionsTray(suggestions);
+
+    if (applyFirst && suggestions[0]) {
+        const diffChips = await applyFrameChanges(suggestions[0].changes);
+        const tray = document.getElementById('styleSuggestionsTray');
+        tray?.querySelector('.style-suggestion-card')?.classList.add('selected');
+        const paletteInfo = state.artworkAnalysis?.palette?.length
+            ? `Sampled ${state.artworkAnalysis.palette.slice(0, 4).join(', ')} from your artwork.`
+            : 'Generated 3 balanced gallery presets.';
+        addChatMessage('assistant', `✨ Auto-matched "${suggestions[0].name}"! ${paletteInfo} Click any of the 3 style cards above to A/B compare.`, {
+            diffChips,
+            canUndo: diffChips.length > 0
+        });
+    } else {
+        addChatMessage('assistant', '🎨 Generated 3 tailored looks above based on your artwork palette — click any card to preview it live!');
+    }
 }
 
 // ==================== NFT & IMAGE LOADING ====================
@@ -455,22 +896,18 @@ async function loadNFT() {
             showError('Unsupported network selected.');
             return;
         }
-
         if (!contractInput || !tokenIdInput) {
             showError('Please enter both contract address and token ID.');
             return;
         }
-
         if (!/^0x[a-fA-F0-9]{40}$/.test(contractInput)) {
             showError('Invalid contract address format (expected 0x followed by 40 hex characters).');
             return;
         }
-
         if (!/^\d+$/.test(tokenIdInput)) {
             showError('Token ID must be a non-negative integer.');
             return;
         }
-
         if (tokenIdInput.length > 78) {
             showError('Token ID exceeds uint256 maximum length.');
             return;
@@ -479,6 +916,8 @@ async function loadNFT() {
         state.contractAddress = contractInput;
         state.tokenId = tokenIdInput;
         state.network = network;
+        state.artworkAnalysis = null;
+        aiChatHistory = [];
         resetOwnershipProof();
 
         showLoading(true);
@@ -491,8 +930,8 @@ async function loadNFT() {
 
         state.nftData = metadata;
         displayNFT(metadata);
-        showWorkflowSections(false);
-        await generatePreview();
+        showStudioWorkspace(false);
+        await generatePreview({ analyzeArtwork: true });
         showLoading(false);
     } catch (error) {
         console.error('Error in loadNFT:', error);
@@ -511,7 +950,6 @@ async function loadCustomImage() {
         showError('Please choose an image file first.');
         return;
     }
-
     if (!file.type.startsWith('image/')) {
         showError('Selected file is not a supported image.');
         return;
@@ -525,6 +963,8 @@ async function loadCustomImage() {
 
     hideError();
     resetOwnershipProof();
+    state.artworkAnalysis = null;
+    aiChatHistory = [];
 
     if (state.customImageObjectUrl) {
         URL.revokeObjectURL(state.customImageObjectUrl);
@@ -544,12 +984,11 @@ async function loadCustomImage() {
 
     state.nftData = metadata;
     displayNFT(metadata);
-    showWorkflowSections(true);
-    await generatePreview();
+    showStudioWorkspace(true);
+    await generatePreview({ analyzeArtwork: true });
 }
 
 async function fetchJsonWithIpfsFallback(uri) {
-    // Handle on-chain data URIs (base64 or UTF-8 JSON)
     if (uri.startsWith('data:')) {
         const commaIdx = uri.indexOf(',');
         if (commaIdx === -1) throw new Error('Malformed data URI in tokenURI');
@@ -615,11 +1054,8 @@ async function fetchCryptoPunkMetadata(tokenId, rpcUrls) {
 
 async function fetchNFTMetadata(contractAddress, tokenId, network) {
     const netConfig = METADATA_STANDARDS[network];
-    if (!netConfig) {
-        throw new Error(`Unsupported network: ${network}`);
-    }
+    if (!netConfig) throw new Error(`Unsupported network: ${network}`);
 
-    // Special handling for original CryptoPunks (pre-ERC-721)
     if (network === 'ethereum' && contractAddress.toLowerCase() === CRYPTOPUNKS_CONTRACT) {
         return await fetchCryptoPunkMetadata(tokenId, netConfig.rpcUrls);
     }
@@ -635,7 +1071,6 @@ async function fetchNFTMetadata(contractAddress, tokenId, network) {
         try {
             const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
 
-            // Try ERC-721 tokenURI first
             try {
                 const contract721 = new ethers.Contract(contractAddress, erc721Abi, provider);
                 tokenURI = await contract721.tokenURI(tokenId);
@@ -644,7 +1079,6 @@ async function fetchNFTMetadata(contractAddress, tokenId, network) {
                 lastRpcError = err721;
             }
 
-            // Fallback to ERC-1155 uri(uint256)
             try {
                 const contract1155 = new ethers.Contract(contractAddress, erc1155Abi, provider);
                 const raw1155Uri = await contract1155.uri(tokenId);
@@ -729,7 +1163,6 @@ async function loadWalletNFTs() {
         showError('Please enter a wallet address.');
         return;
     }
-
     if (!/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
         showError('Invalid wallet address format.');
         return;
@@ -747,13 +1180,10 @@ async function loadWalletNFTs() {
     try {
         const apiUrl = `${netConfig.blockscoutApi}/addresses/${encodeURIComponent(walletAddress)}/nft?type=ERC-721,ERC-1155`;
         const response = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
-        if (!response.ok) {
-            throw new Error(`Explorer API returned HTTP ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`Explorer API returned HTTP ${response.status}`);
 
         const data = await response.json();
         const items = Array.isArray(data.items) ? data.items : [];
-
         if (items.length === 0) {
             showError(`No NFTs found in this wallet on ${netConfig.name}.`);
             showLoading(false);
@@ -777,19 +1207,15 @@ function displayWalletNFTs(nfts, network) {
     const placeholderSvg =
         "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Crect fill='%23e5e7eb' width='150' height='150'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%236b7280' font-family='sans-serif' font-size='13'%3ENo Preview%3C/text%3E%3C/svg%3E";
 
-    const list = nfts.slice(0, 50);
-
-    list.forEach(nft => {
+    nfts.slice(0, 50).forEach(nft => {
         const metadata = nft.metadata || {};
         const contractAddr = nft.token?.address_hash || nft.token?.address || '';
         const tokenId = parseTokenIdToDecimal(nft.id);
         const nftName = metadata.name || nft.token?.name || 'Unnamed NFT';
-        const rawImage = nft.image_url || metadata.image || '';
-        const normalizedImage = normalizeMediaUrl(rawImage);
+        const normalizedImage = normalizeMediaUrl(nft.image_url || metadata.image || '');
 
         if (!/^0x[a-fA-F0-9]{40}$/.test(contractAddr) || !tokenId) return;
 
-        // Safe DOM creation (no innerHTML with untrusted metadata)
         const item = document.createElement('div');
         item.className = 'nft-grid-item';
 
@@ -850,17 +1276,14 @@ function initializeCollections() {
 
     displayCollections(POPULAR_COLLECTIONS);
 
-    const searchInput = document.getElementById('collectionSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            const query = e.target.value.toLowerCase();
-            const filtered = POPULAR_COLLECTIONS.filter(collection =>
-                collection.name.toLowerCase().includes(query) ||
-                collection.description.toLowerCase().includes(query)
-            );
-            displayCollections(filtered);
-        });
-    }
+    document.getElementById('collectionSearch')?.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        const filtered = POPULAR_COLLECTIONS.filter(collection =>
+            collection.name.toLowerCase().includes(query) ||
+            collection.description.toLowerCase().includes(query)
+        );
+        displayCollections(filtered);
+    });
 
     document.getElementById('loadCollectionNftBtn')?.addEventListener('click', loadCollectionNFT);
 }
@@ -925,7 +1348,6 @@ function loadCollectionNFT() {
         showError('Please select a collection first.');
         return;
     }
-
     if (!tokenId) {
         showError('Please enter a token ID.');
         return;
@@ -986,9 +1408,7 @@ function drawFrameBackground(ctx, width, height, borderPixels, material, texture
     ctx.fillStyle = baseColor;
     ctx.fillRect(0, 0, width, height);
 
-    if (!textured || material === 'match-mat') {
-        return;
-    }
+    if (!textured || material === 'match-mat') return;
 
     if (material.startsWith('wood-')) {
         drawWoodGrain(ctx, width, height, material);
@@ -1032,7 +1452,6 @@ function drawQRCodeOnCanvas(ctx, canvasWidth, canvasHeight, borderPixels, qrRese
             height: qrSize,
             colorDark: '#000000',
             colorLight: '#ffffff',
-            // CorrectLevel.M keeps signed verification URLs crisp and easily scannable in print
             correctLevel: QRCode.CorrectLevel.M
         });
 
@@ -1079,7 +1498,6 @@ async function renderFrameToCanvas(canvas, img, dpi) {
     const canvasHeight = Math.round(state.selectedSize.height * dpi);
     const minDim = Math.min(canvasWidth, canvasHeight);
 
-    // Clamp effective border so small prints with thick borders never invert image dimensions
     const requestedBorderPx = state.borderSize * dpi;
     const borderPixels = Math.min(requestedBorderPx, minDim * 0.22);
 
@@ -1088,10 +1506,8 @@ async function renderFrameToCanvas(canvas, img, dpi) {
 
     const textured = state.exportStyle === 'textured';
 
-    // 1. Frame outer border
     drawFrameBackground(ctx, canvasWidth, canvasHeight, borderPixels, state.frameMaterial, textured);
 
-    // 2. Mat board
     const matteOffset = borderPixels * 0.2;
     ctx.fillStyle = state.matColor;
     ctx.fillRect(matteOffset, matteOffset, canvasWidth - matteOffset * 2, canvasHeight - matteOffset * 2);
@@ -1104,7 +1520,6 @@ async function renderFrameToCanvas(canvas, img, dpi) {
         ctx.fillRect(matteOffset, matteOffset, canvasWidth - matteOffset * 2, canvasHeight - matteOffset * 2);
     }
 
-    // 3. Artwork layout (reserve bottom space for QR only when a QR URL exists)
     const qrUrl = generateQRCodeUrl();
     const qrReservedHeight = qrUrl ? minDim * 0.26 : 0;
     const imageAreaWidth = Math.max(1, canvasWidth - borderPixels * 2);
@@ -1129,11 +1544,8 @@ async function renderFrameToCanvas(canvas, img, dpi) {
     }
 
     ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
-
-    // 4. QR code (always includes ownership proof when signed)
     drawQRCodeOnCanvas(ctx, canvasWidth, canvasHeight, borderPixels, qrReservedHeight, minDim, qrUrl);
 
-    // 5. Optional inner frame depth shadow
     if (textured) {
         const depthGrad = ctx.createLinearGradient(0, 0, matteOffset * 2, matteOffset * 2);
         depthGrad.addColorStop(0, 'rgba(0, 0, 0, 0.3)');
@@ -1144,7 +1556,7 @@ async function renderFrameToCanvas(canvas, img, dpi) {
     }
 }
 
-async function generatePreview() {
+async function generatePreview(options = {}) {
     if (!state.nftData) return;
 
     const canvas = document.getElementById('previewCanvas');
@@ -1160,6 +1572,14 @@ async function generatePreview() {
     }
 
     try {
+        if (options.analyzeArtwork || !state.artworkAnalysis) {
+            const analysis = extractArtworkAnalysis(loaded.img);
+            if (analysis) {
+                state.artworkAnalysis = analysis;
+                renderArtworkPaletteBar(analysis);
+                renderStyleSuggestionsTray(generateArtworkStyleSuggestions(analysis));
+            }
+        }
         await renderFrameToCanvas(canvas, loaded.img, 72);
     } finally {
         loaded.revoke();
@@ -1167,7 +1587,6 @@ async function generatePreview() {
 
     document.getElementById('downloadBtn')?.classList.remove('hidden');
     document.getElementById('uploadIpfsBtn')?.classList.remove('hidden');
-    document.getElementById('print-recommendations-section')?.classList.remove('hidden');
 
     updateExportDimensionsInfo();
     updatePricingEstimates();
@@ -1177,7 +1596,7 @@ async function downloadFrame() {
     if (!state.nftData) return;
 
     const btn = document.getElementById('downloadBtn');
-    const originalText = btn ? btn.textContent : 'Download High-Res Image';
+    const originalText = btn ? btn.textContent : '⬇️ Download High-Res PNG';
 
     try {
         hideError();
@@ -1269,7 +1688,6 @@ async function fetchProxyToImage(proxyUrl) {
 async function loadImageCORSSafe(src) {
     const normalizedSrc = normalizeMediaUrl(src);
 
-    // Local blob: or data: URIs are already same-origin and never taint canvas
     if (normalizedSrc.startsWith('blob:') || normalizedSrc.startsWith('data:')) {
         return await loadImageElement(normalizedSrc, false);
     }
@@ -1309,7 +1727,6 @@ async function loadImageForPreview(src) {
     try {
         return await loadImageCORSSafe(src);
     } catch (_) {
-        // Last-resort no-CORS fallback for preview display only
         return await loadImageElement(normalizeMediaUrl(src), false);
     }
 }
@@ -1322,20 +1739,14 @@ function updatePricingEstimates() {
     if (priceSizeEl) priceSizeEl.textContent = size;
 
     const squareInches = state.selectedSize.width * state.selectedSize.height;
-
-    const printfulBase = 15 + squareInches * 0.08;
-    const mpixBase = 20 + squareInches * 0.10;
-    const nationsBase = 12 + squareInches * 0.06;
-    const canvaspopBase = 25 + squareInches * 0.12;
-    const shutterflyBase = 10 + squareInches * 0.05;
     const frameBaseCost = 30 + squareInches * 0.15;
 
     const priceData = [
-        { site: 'Printful', print: printfulBase, framed: printfulBase + frameBaseCost },
-        { site: 'Mpix', print: mpixBase, framed: mpixBase + frameBaseCost + 10 },
-        { site: 'Nations Photo', print: nationsBase, framed: nationsBase + frameBaseCost - 10 },
-        { site: 'Canvaspop', print: canvaspopBase, framed: canvaspopBase + frameBaseCost },
-        { site: 'Shutterfly', print: shutterflyBase, framed: shutterflyBase + frameBaseCost - 5 }
+        { site: 'Printful', print: 15 + squareInches * 0.08, framed: 15 + squareInches * 0.08 + frameBaseCost },
+        { site: 'Mpix', print: 20 + squareInches * 0.10, framed: 20 + squareInches * 0.10 + frameBaseCost + 10 },
+        { site: 'Nations Photo', print: 12 + squareInches * 0.06, framed: 12 + squareInches * 0.06 + frameBaseCost - 10 },
+        { site: 'Canvaspop', print: 25 + squareInches * 0.12, framed: 25 + squareInches * 0.12 + frameBaseCost },
+        { site: 'Shutterfly', print: 10 + squareInches * 0.05, framed: 10 + squareInches * 0.05 + frameBaseCost - 5 }
     ];
 
     const priceGrid = document.getElementById('priceGrid');
@@ -1389,7 +1800,7 @@ function hideError() {
     document.getElementById('error')?.classList.add('hidden');
 }
 
-// ==================== AI ASSISTANT ====================
+// ==================== AI STYLIST (OFFLINE NL + VISION + TOOL CALLING) ====================
 
 function encodeKey(key) {
     if (!key) return '';
@@ -1407,7 +1818,7 @@ function decodeKey(encoded) {
 
 const rateLimiter = {
     calls: [],
-    maxCalls: 10,
+    maxCalls: 12,
     timeWindow: 60000,
     canMakeCall() {
         const now = Date.now();
@@ -1430,27 +1841,26 @@ let aiConfig = {
     provider: localStorage.getItem('ai_provider') || 'huggingface',
     apiKey: decodeKey(localStorage.getItem('ai_api_key_enc')) || '',
     localUrl: localStorage.getItem('ai_local_url') || 'http://localhost:11434',
-    model: localStorage.getItem('ai_model') || ''
+    model: localStorage.getItem('ai_model') || '',
+    enableVision: localStorage.getItem('ai_enable_vision') !== 'false'
 };
 
-const LOCAL_STYLE_PRESETS = {
-    'make it elegant and classic': {
-        changes: { frameMaterial: 'metal-gold', matColor: '#ffffff', qrBorderColor: '#ffd700', borderSize: 2 },
-        reply: 'Applied Elegant & Classic preset: Gold Metal frame, White mat board, Gold QR border, 2" border.'
-    },
-    'make it modern and minimalist': {
-        changes: { frameMaterial: 'metal-black', matColor: '#ffffff', qrBorderColor: '#000000', borderSize: 1 },
-        reply: 'Applied Modern & Minimal preset: Black Metal frame, White mat board, Black QR border, 1" border.'
-    },
-    'make it bold and vibrant': {
-        changes: { frameMaterial: 'metal-gold', matColor: '#4169e1', qrBorderColor: '#ff0000', borderSize: 2 },
-        reply: 'Applied Bold & Vibrant preset: Gold Metal frame, Royal Blue mat board, Red QR border, 2" border.'
-    },
-    'vintage gallery style': {
-        changes: { frameMaterial: 'wood-walnut', matColor: '#f5f5dc', qrBorderColor: '#cd7f32', borderSize: 3 },
-        reply: 'Applied Vintage Gallery preset: Walnut Wood frame, Cream mat board, Bronze QR border, 3" border.'
+function updateAiModeBadge() {
+    const badge = document.getElementById('aiModeBadge');
+    if (!badge) return;
+    const hasCloudKey = aiConfig.provider !== 'local' && Boolean(aiConfig.apiKey);
+    const supportsVision = (aiConfig.provider === 'openai' || aiConfig.provider === 'anthropic') && aiConfig.enableVision && hasCloudKey;
+
+    if (supportsVision) {
+        badge.textContent = `👁️ ${aiConfig.provider.toUpperCase()} Vision + Local Mode`;
+    } else if (hasCloudKey) {
+        badge.textContent = `🤖 ${aiConfig.provider.toUpperCase()} + Local Mode`;
+    } else if (aiConfig.provider === 'local') {
+        badge.textContent = '🖥️ Ollama + Local Mode';
+    } else {
+        badge.textContent = '⚡ Instant Local Mode + Color AI';
     }
-};
+}
 
 function initializeAIAssistant() {
     document.getElementById('configureApiBtn')?.addEventListener('click', toggleApiConfig);
@@ -1468,15 +1878,12 @@ function initializeAIAssistant() {
         });
     });
 
-    const chatInput = document.getElementById('chatInput');
-    if (chatInput) {
-        chatInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendChatMessage();
-            }
-        });
-    }
+    document.getElementById('chatInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendChatMessage();
+        }
+    });
 }
 
 function toggleApiConfig() {
@@ -1488,11 +1895,13 @@ function toggleApiConfig() {
     const keyEl = document.getElementById('apiKey');
     const urlEl = document.getElementById('localUrl');
     const modelEl = document.getElementById('apiModel');
+    const visionEl = document.getElementById('enableVisionCheckbox');
 
     if (providerEl) providerEl.value = aiConfig.provider;
     if (keyEl) keyEl.value = aiConfig.apiKey;
     if (urlEl) urlEl.value = aiConfig.localUrl;
     if (modelEl) modelEl.value = aiConfig.model;
+    if (visionEl) visionEl.checked = aiConfig.enableVision;
 
     updateApiConfigVisibility();
 }
@@ -1502,14 +1911,17 @@ function saveApiConfig() {
     aiConfig.apiKey = (document.getElementById('apiKey')?.value || '').trim();
     aiConfig.localUrl = (document.getElementById('localUrl')?.value || 'http://localhost:11434').trim().replace(/\/+$/, '');
     aiConfig.model = (document.getElementById('apiModel')?.value || '').trim();
+    aiConfig.enableVision = Boolean(document.getElementById('enableVisionCheckbox')?.checked);
 
     localStorage.setItem('ai_provider', aiConfig.provider);
     localStorage.setItem('ai_api_key_enc', encodeKey(aiConfig.apiKey));
     localStorage.setItem('ai_local_url', aiConfig.localUrl);
     localStorage.setItem('ai_model', aiConfig.model);
+    localStorage.setItem('ai_enable_vision', String(aiConfig.enableVision));
     localStorage.removeItem('ai_api_key');
 
-    addChatMessage('assistant', `Configuration saved (${aiConfig.provider}). Ready for AI frame commands!`);
+    updateAiModeBadge();
+    addChatMessage('assistant', `Saved AI configuration (${aiConfig.provider}${aiConfig.enableVision && (aiConfig.provider === 'openai' || aiConfig.provider === 'anthropic') ? ' with Vision 👁️' : ''}).`);
     document.getElementById('apiConfigPanel')?.classList.add('hidden');
 }
 
@@ -1517,13 +1929,13 @@ function updateApiConfigVisibility() {
     const provider = document.getElementById('apiProvider')?.value || 'huggingface';
     const apiKeyGroup = document.getElementById('apiKeyGroup');
     const localUrlGroup = document.getElementById('localUrlGroup');
+    const visionGroup = document.getElementById('visionToggleGroup');
     const apiKeyInput = document.getElementById('apiKey');
     const apiKeyHelp = document.getElementById('apiKeyHelp');
     const apiModel = document.getElementById('apiModel');
 
-    if (apiModel) {
-        apiModel.placeholder = `Default: ${DEFAULT_MODELS[provider] || ''}`;
-    }
+    if (apiModel) apiModel.placeholder = `Default: ${DEFAULT_MODELS[provider] || ''}`;
+    if (visionGroup) visionGroup.classList.toggle('hidden', !(provider === 'openai' || provider === 'anthropic'));
 
     if (provider === 'local') {
         apiKeyGroup?.classList.add('hidden');
@@ -1531,15 +1943,138 @@ function updateApiConfigVisibility() {
     } else {
         apiKeyGroup?.classList.remove('hidden');
         localUrlGroup?.classList.add('hidden');
-        if (apiKeyInput) {
-            apiKeyInput.placeholder = provider === 'huggingface' ? 'hf_...' : 'sk-...';
-        }
+        if (apiKeyInput) apiKeyInput.placeholder = provider === 'huggingface' ? 'hf_...' : 'sk-...';
         if (apiKeyHelp) {
             apiKeyHelp.textContent = provider === 'huggingface'
-                ? 'Requires your own free Hugging Face token (huggingface.co/settings/tokens). Stored locally in your browser.'
-                : 'Your key is stored locally in your browser and sent directly to the selected provider.';
+                ? 'Requires your own free Hugging Face token (huggingface.co/settings/tokens). Stored locally.'
+                : 'Stored locally in your browser and sent directly to the provider. Direct commands & Auto-Match also work offline.';
         }
     }
+}
+
+// Instant offline natural-language command parser (works with zero API key!)
+function parseLocalCommand(message) {
+    const text = message.trim().toLowerCase();
+
+    if (/^(undo|go back|revert|previous)(\s+that)?[!.]?$/.test(text)) {
+        return { action: 'undo' };
+    }
+    if (/^redo(\s+that)?[!.]?$/.test(text)) {
+        return { action: 'redo' };
+    }
+    if (/(suggest|show|give)\s*(me\s*)?(3|three|some|multiple)?\s*(looks|styles|options|ideas|variations)/.test(text)) {
+        return { action: 'suggest_three' };
+    }
+    if (/(auto[- ]?match|match\s*(my\s*)?(nft|art|artwork|colors?))/.test(text)) {
+        return { action: 'auto_match' };
+    }
+
+    const changes = {};
+
+    // Style presets
+    if (/\belegant\b|\bclassic\b/.test(text)) {
+        Object.assign(changes, { frameMaterial: 'metal-gold', matColor: '#ffffff', qrBorderColor: '#ffd700', borderSize: 2 });
+    } else if (/\bmodern\b|\bminimal(ist)?\b/.test(text)) {
+        Object.assign(changes, { frameMaterial: 'metal-black', matColor: '#ffffff', qrBorderColor: '#000000', borderSize: 1 });
+    } else if (/\bbold\b|\bvibrant\b/.test(text)) {
+        Object.assign(changes, { frameMaterial: 'metal-gold', matColor: '#4169e1', qrBorderColor: '#ff0000', borderSize: 2 });
+    } else if (/\bvintage\b|\bgallery\b/.test(text)) {
+        Object.assign(changes, { frameMaterial: 'wood-walnut', matColor: '#f5f5dc', qrBorderColor: '#cd7f32', borderSize: 3 });
+    }
+
+    // Print size (e.g., 24x36, 16 x 20)
+    const sizeMatch = text.match(/\b(\d{1,2})\s*[x×]\s*(\d{1,2})\b/);
+    if (sizeMatch) {
+        const w = parseInt(sizeMatch[1], 10);
+        const h = parseInt(sizeMatch[2], 10);
+        if (w >= 4 && w <= 40 && h >= 4 && h <= 40) {
+            changes.printWidth = w;
+            changes.printHeight = h;
+        }
+    }
+
+    // Relative border adjustments
+    if (/(thicker|wider|bigger|increase|more)\s+border|border\s+(thicker|wider|bigger)/.test(text) && !/qr/.test(text)) {
+        const idx = BORDER_STEPS.indexOf(state.borderSize);
+        changes.borderSize = BORDER_STEPS[Math.min(BORDER_STEPS.length - 1, idx === -1 ? 2 : idx + 1)];
+    } else if (/(thinner|narrower|smaller|decrease|less)\s+border|border\s+(thinner|narrower|smaller)/.test(text) && !/qr/.test(text)) {
+        const idx = BORDER_STEPS.indexOf(state.borderSize);
+        changes.borderSize = BORDER_STEPS[Math.max(0, idx === -1 ? 2 : idx - 1)];
+    } else {
+        const borderNum = text.match(/(?:border[^\d]{0,12}(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:inch|in|")\s*border)/);
+        if (borderNum) {
+            const val = parseFloat(borderNum[1] || borderNum[2]);
+            if (VALID_BORDER_SIZES.has(val)) changes.borderSize = val;
+        }
+    }
+
+    // Frame finish & DPI
+    if (/\btextured\b|\bbevel(ed)?\b|\bwood\s*grain\b/.test(text)) changes.exportStyle = 'textured';
+    else if (/\bflat\b/.test(text)) changes.exportStyle = 'flat';
+    if (/\b150\s*dpi\b/.test(text)) changes.exportDpi = 150;
+    else if (/\b300\s*dpi\b/.test(text)) changes.exportDpi = 300;
+
+    // Frame material
+    if (/\bmatch[- ]mat\b.*frame|frame.*\bmatch[- ]mat\b/.test(text)) changes.frameMaterial = 'match-mat';
+    else if (/black\s*wood|wood-black/.test(text)) changes.frameMaterial = 'wood-black';
+    else if (/\bwalnut\b/.test(text)) changes.frameMaterial = 'wood-walnut';
+    else if (/\boak\b/.test(text)) changes.frameMaterial = 'wood-oak';
+    else if (/black\s*metal|metal-black/.test(text)) changes.frameMaterial = 'metal-black';
+    else if (/\bgold\s*(?:metal|frame)|frame[^.,;]{0,20}\bgold\b|\bgold\b(?!.*qr)/.test(text) && !/qr[^.,;]{0,20}gold/.test(text)) changes.frameMaterial = 'metal-gold';
+    else if (/\bsilver\s*(?:metal|frame)|frame[^.,;]{0,20}\bsilver\b/.test(text)) changes.frameMaterial = 'metal-silver';
+    else if (/\bbronze\s*(?:metal|frame)|frame[^.,;]{0,20}\bbronze\b/.test(text)) changes.frameMaterial = 'metal-bronze';
+
+    // Mat color (named or custom hex)
+    const matHex = text.match(/mat[^#]{0,18}(#[0-9a-f]{6})|(#[0-9a-f]{6})\s*mat/);
+    if (matHex) changes.matColor = (matHex[1] || matHex[2]).toLowerCase();
+    else if (/white\s*mat|mat[^.,;]{0,15}white/.test(text)) changes.matColor = '#ffffff';
+    else if (/\bcream\b/.test(text)) changes.matColor = '#f5f5dc';
+    else if (/black\s*mat|mat[^.,;]{0,15}black/.test(text)) changes.matColor = '#000000';
+    else if (/\bcharcoal\b/.test(text)) changes.matColor = '#2c2c2c';
+    else if (/brown\s*mat|mat[^.,;]{0,15}brown/.test(text)) changes.matColor = '#8b4513';
+    else if (/royal\s*blue|blue\s*mat|mat[^.,;]{0,15}blue/.test(text)) changes.matColor = '#4169e1';
+    else if (/\bcrimson\b|red\s*mat|mat[^.,;]{0,15}red/.test(text)) changes.matColor = '#dc143c';
+
+    // QR position
+    if (/bottom[- ]left/.test(text)) changes.qrPosition = 'bottom-left';
+    else if (/bottom[- ]right/.test(text)) changes.qrPosition = 'bottom-right';
+    else if (/bottom[- ]center|center\s*(?:the\s*)?qr|qr[^.,;]{0,20}center/.test(text)) changes.qrPosition = 'bottom-center';
+
+    // QR size (explicit or relative)
+    if (/(bigger|larger)\s*qr|qr\s*(bigger|larger)/.test(text)) {
+        const idx = QR_SIZE_STEPS.indexOf(state.qrSize);
+        changes.qrSize = QR_SIZE_STEPS[Math.min(QR_SIZE_STEPS.length - 1, idx + 1)];
+    } else if (/smaller\s*qr|qr\s*smaller/.test(text)) {
+        const idx = QR_SIZE_STEPS.indexOf(state.qrSize);
+        changes.qrSize = QR_SIZE_STEPS[Math.max(0, idx - 1)];
+    } else if (/qr[^.,;]{0,20}\bsmall\b|\bsmall\s*qr/.test(text)) {
+        changes.qrSize = 'small';
+    } else if (/qr[^.,;]{0,20}\blarge\b|\blarge\s*qr/.test(text)) {
+        changes.qrSize = 'large';
+    } else if (/qr[^.,;]{0,20}\bmedium\b|\bmedium\s*qr/.test(text)) {
+        changes.qrSize = 'medium';
+    }
+
+    // QR border width
+    if (/qr[^.,;]{0,30}\bthick\b|\bthick\s*qr/.test(text)) changes.qrBorderWidth = 0.2;
+    else if (/qr[^.,;]{0,30}\bthin\b|\bthin\s*qr/.test(text)) changes.qrBorderWidth = 0.05;
+
+    // QR border color (named or hex)
+    const qrHex = text.match(/qr[^#]{0,25}(#[0-9a-f]{6})/);
+    if (qrHex) changes.qrBorderColor = qrHex[1].toLowerCase();
+    else if (/qr[^.,;]{0,30}match[- ]mat/.test(text)) changes.qrBorderColor = 'match-mat';
+    else if (/qr[^.,;]{0,30}\bgold\b|\bgold\s*qr/.test(text)) changes.qrBorderColor = '#ffd700';
+    else if (/qr[^.,;]{0,30}\bsilver\b|\bsilver\s*qr/.test(text)) changes.qrBorderColor = '#c0c0c0';
+    else if (/qr[^.,;]{0,30}\bwhite\b|\bwhite\s*qr/.test(text)) changes.qrBorderColor = '#ffffff';
+    else if (/qr[^.,;]{0,30}\bblack\b|\bblack\s*qr/.test(text)) changes.qrBorderColor = '#000000';
+    else if (/qr[^.,;]{0,30}\bbronze\b|\bbronze\s*qr/.test(text)) changes.qrBorderColor = '#cd7f32';
+    else if (/qr[^.,;]{0,30}\bred\b|\bred\s*qr/.test(text)) changes.qrBorderColor = '#ff0000';
+    else if (/qr[^.,;]{0,30}\bblue\b|\bblue\s*qr/.test(text)) changes.qrBorderColor = '#0000ff';
+
+    if (Object.keys(changes).length > 0) {
+        return { action: 'apply', changes };
+    }
+    return null;
 }
 
 async function sendChatMessage() {
@@ -1547,40 +2082,80 @@ async function sendChatMessage() {
     const message = input.value.trim();
     if (!message) return;
 
-    // Instant offline handling for quick style presets
-    const preset = LOCAL_STYLE_PRESETS[message.toLowerCase()];
-    if (preset) {
-        addChatMessage('user', message);
-        input.value = '';
-        await applyFrameChanges(preset.changes);
-        addChatMessage('assistant', preset.reply);
-        return;
+    addChatMessage('user', message);
+    input.value = '';
+
+    // 1. Try instant local command handling first (zero API key, zero latency!)
+    const localResult = parseLocalCommand(message);
+    if (localResult) {
+        if (localResult.action === 'undo') {
+            const didUndo = await undoFrameChange();
+            addChatMessage('assistant', didUndo ? '↩️ Undid the last frame change.' : 'Nothing to undo yet.');
+            return;
+        }
+        if (localResult.action === 'redo') {
+            const didRedo = await redoFrameChange();
+            addChatMessage('assistant', didRedo ? '↪️ Redid the frame change.' : 'Nothing to redo.');
+            return;
+        }
+        if (localResult.action === 'auto_match') {
+            await runAutoMatchArtwork(true);
+            return;
+        }
+        if (localResult.action === 'suggest_three') {
+            // If user configured an LLM key, let the LLM generate bespoke creative cards; otherwise use instant artwork-palette cards
+            const hasLlmConfigured = aiConfig.provider === 'local' || Boolean(aiConfig.apiKey);
+            if (!hasLlmConfigured) {
+                await runAutoMatchArtwork(false);
+                return;
+            }
+        } else if (localResult.action === 'apply') {
+            const diffChips = await applyFrameChanges(localResult.changes);
+            aiChatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: `Updated: ${diffChips.join(', ')}` });
+            if (aiChatHistory.length > 20) aiChatHistory = aiChatHistory.slice(-20);
+            addChatMessage('assistant', diffChips.length ? 'Done! Updated your frame live.' : 'Your frame already had those settings.', {
+                diffChips,
+                canUndo: diffChips.length > 0
+            });
+            return;
+        }
     }
 
+    // 2. Open-ended creative prompt → use configured LLM (with Vision + multi-turn memory + structured output)
     const requiresApiKey = aiConfig.provider !== 'local';
     if (requiresApiKey && !aiConfig.apiKey) {
-        addChatMessage('error', `Please add your ${aiConfig.provider} API key via "Configure API" above (or use the Quick Style Presets below without an API key).`);
+        const suggestions = generateArtworkStyleSuggestions(state.artworkAnalysis);
+        renderStyleSuggestionsTray(suggestions);
+        addChatMessage(
+            'assistant',
+            'I work offline for direct commands (like "24x36 walnut frame with black mat" or "thicker border") and generated 3 artwork-matched looks above. For open-ended creative styling or Vision analysis, add an API key under ⚙️ API / Vision.'
+        );
         return;
     }
 
     if (!rateLimiter.canMakeCall()) {
-        addChatMessage('error', 'Rate limit exceeded (10 requests/minute). Please wait a moment and try again.');
+        addChatMessage('error', 'Rate limit exceeded (12 requests/minute). Please wait a moment and try again.');
         return;
     }
 
     rateLimiter.recordCall();
-    addChatMessage('user', message);
-    input.value = '';
     setChatLoading(true);
 
     try {
-        const response = await callLLM(message);
-        const changes = parseAIResponse(response);
-        await applyFrameChanges(changes);
+        const result = await callLLM(message);
+        const diffChips = result.changes ? await applyFrameChanges(result.changes) : [];
+        if (Array.isArray(result.suggestions) && result.suggestions.length > 0) {
+            renderStyleSuggestionsTray(result.suggestions);
+        }
 
-        // Display only the friendly RESPONSE part if present
-        const responseMatch = response.match(/RESPONSE:\s*([\s\S]+)$/i);
-        addChatMessage('assistant', responseMatch ? responseMatch[1].trim() : response);
+        const replyText = result.reply || (diffChips.length ? 'Updated your frame settings!' : 'Done.');
+        aiChatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: replyText });
+        if (aiChatHistory.length > 20) aiChatHistory = aiChatHistory.slice(-20);
+
+        addChatMessage('assistant', replyText, {
+            diffChips,
+            canUndo: diffChips.length > 0
+        });
     } catch (error) {
         addChatMessage('error', `Error: ${error.message}`);
     } finally {
@@ -1588,7 +2163,7 @@ async function sendChatMessage() {
     }
 }
 
-function addChatMessage(type, content) {
+function addChatMessage(type, content, options = {}) {
     const messagesContainer = document.getElementById('chatMessages');
     if (!messagesContainer) return;
 
@@ -1596,7 +2171,7 @@ function addChatMessage(type, content) {
     messageDiv.className = `chat-message ${type}`;
 
     const label = document.createElement('strong');
-    label.textContent = type === 'user' ? 'You: ' : type === 'assistant' ? 'AI Assistant: ' : 'Error: ';
+    label.textContent = type === 'user' ? 'You: ' : type === 'assistant' ? 'AI Stylist: ' : 'Error: ';
     messageDiv.appendChild(label);
 
     const lines = String(content).split('\n');
@@ -1604,6 +2179,30 @@ function addChatMessage(type, content) {
         if (idx > 0) messageDiv.appendChild(document.createElement('br'));
         messageDiv.appendChild(document.createTextNode(line));
     });
+
+    if (Array.isArray(options.diffChips) && options.diffChips.length > 0) {
+        const pillsRow = document.createElement('div');
+        pillsRow.className = 'change-pills-row';
+        options.diffChips.forEach(chipText => {
+            const pill = document.createElement('span');
+            pill.className = 'change-pill';
+            pill.textContent = chipText;
+            pillsRow.appendChild(pill);
+        });
+        if (options.canUndo) {
+            const undoBtn = document.createElement('button');
+            undoBtn.className = 'inline-undo-btn';
+            undoBtn.type = 'button';
+            undoBtn.textContent = '↩️ Undo';
+            undoBtn.addEventListener('click', async () => {
+                await undoFrameChange();
+                undoBtn.disabled = true;
+                undoBtn.textContent = 'Undone';
+            });
+            pillsRow.appendChild(undoBtn);
+        }
+        messageDiv.appendChild(pillsRow);
+    }
 
     messagesContainer.appendChild(messageDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -1616,48 +2215,234 @@ function setChatLoading(loading) {
     if (btn) btn.disabled = loading;
 }
 
-async function callLLM(userMessage) {
-    const systemPrompt = `You are an AI assistant helping users customize their NFT frames.
+const FRAME_CHANGE_SCHEMA = {
+    type: 'object',
+    properties: {
+        printWidth: { type: 'number' },
+        printHeight: { type: 'number' },
+        borderSize: { type: 'number', enum: [0.5, 1, 2, 3, 4] },
+        frameMaterial: { type: 'string', enum: ['wood-black', 'wood-walnut', 'wood-oak', 'metal-gold', 'metal-silver', 'metal-bronze', 'metal-black', 'match-mat'] },
+        exportStyle: { type: 'string', enum: ['flat', 'textured'] },
+        matColor: { type: 'string', description: 'Hex color like #ffffff or artwork-matched #RRGGBB' },
+        qrPosition: { type: 'string', enum: ['bottom-left', 'bottom-center', 'bottom-right'] },
+        qrSize: { type: 'string', enum: ['small', 'medium', 'large'] },
+        qrBorderColor: { type: 'string', description: 'Hex color #RRGGBB or "match-mat"' },
+        qrBorderWidth: { type: 'number', enum: [0.05, 0.1, 0.15, 0.2] }
+    }
+};
 
-Current frame settings:
-- Print Size: ${state.selectedSize.width}" x ${state.selectedSize.height}"
-- Border Size: ${state.borderSize}"
+function buildSystemPrompt() {
+    const paletteContext = state.artworkAnalysis
+        ? `\nArtwork color analysis:\n- Dominant palette: ${state.artworkAnalysis.palette.join(', ')}\n- Accent color: ${state.artworkAnalysis.accent}\n- Overall tone: ${state.artworkAnalysis.isDark ? 'dark' : 'light'}, ${state.artworkAnalysis.isWarm ? 'warm' : 'cool'}`
+        : '';
+
+    return `You are an expert art framer & AI stylist inside NFT Frame Studio.
+NFT Title: ${state.nftData?.name || 'Artwork'}
+Current settings:
+- Print Size: ${state.selectedSize.width}x${state.selectedSize.height} inches
+- Border Size: ${state.borderSize} inches
 - Frame Material: ${state.frameMaterial}
+- Export Finish: ${state.exportStyle}
 - Mat Board Color: ${state.matColor}
-- QR Position: ${state.qrPosition}
-- QR Size: ${state.qrSize}
-- QR Border Color: ${state.qrBorderColor}
-- QR Border Width: ${state.qrBorderWidth}
+- QR Position: ${state.qrPosition}, Size: ${state.qrSize}, Border Color: ${state.qrBorderColor}, Border Width: ${state.qrBorderWidth}${paletteContext}
 
-Available options:
-- Print Sizes: 4x6, 5x7, 8x10, 11x14, 12x16, 16x20, 18x24, 24x36, 30x40, 40x20, 20x40 (inches)
-- Border Sizes: 0.5, 1, 2, 3, 4 (inches)
-- Frame Materials: wood-black, wood-walnut, wood-oak, metal-gold, metal-silver, metal-bronze, metal-black, match-mat
-- Mat Colors: #ffffff (white), #f5f5dc (cream), #000000 (black), #2c2c2c (charcoal), #8b4513 (brown), #4169e1 (royal blue), #dc143c (crimson)
-- QR Positions: bottom-left, bottom-center, bottom-right
-- QR Sizes: small, medium, large
-- QR Border Colors: #ffd700 (gold), #c0c0c0 (silver), #000000 (black), #ffffff (white), #cd7f32 (bronze), #ff0000 (red), #0000ff (blue), match-mat
-- QR Border Widths: 0.05 (thin), 0.1 (standard), 0.15 (medium), 0.2 (thick)
+Valid options:
+- borderSize: 0.5, 1, 2, 3, 4
+- frameMaterial: wood-black, wood-walnut, wood-oak, metal-gold, metal-silver, metal-bronze, metal-black, match-mat
+- exportStyle: flat, textured
+- matColor: any #RRGGBB hex (presets: #ffffff, #f5f5dc, #000000, #2c2c2c, #8b4513, #4169e1, #dc143c, or custom hex matched to the artwork)
+- qrPosition: bottom-left, bottom-center, bottom-right
+- qrSize: small, medium, large
+- qrBorderColor: any #RRGGBB hex or "match-mat"
+- qrBorderWidth: 0.05, 0.1, 0.15, 0.2
 
-When the user asks to change settings, respond with ONLY the changed keys in a single-line JSON object prefixed by CHANGES:, followed by a short friendly explanation prefixed by RESPONSE:.
+Always respond as valid JSON with this shape:
+{
+  "reply": "Short helpful explanation of your styling choice",
+  "changes": { /* only keys to immediately apply, or {} if only suggesting options */ },
+  "suggestions": [ /* optional array of up to 3 distinct looks: { "name": "...", "description": "...", "changes": { ... } } */ ]
+}`;
+}
 
-Format:
-CHANGES: {"printWidth": 16, "printHeight": 20, "borderSize": 2, "frameMaterial": "metal-gold"}
-RESPONSE: I've updated your frame to...`;
+function parseStructuredLLMOutput(rawText) {
+    if (rawText && typeof rawText === 'object') return rawText;
+    const str = String(rawText || '').trim();
 
-    if (aiConfig.provider === 'huggingface') {
-        return await callHuggingFace(systemPrompt, userMessage);
-    } else if (aiConfig.provider === 'openai') {
-        return await callOpenAI(systemPrompt, userMessage);
+    // Try extracting pure JSON or fenced ```json ... ```
+    const fenced = str.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const candidate = fenced ? fenced[1].trim() : str;
+
+    try {
+        const parsed = JSON.parse(candidate);
+        if (parsed && typeof parsed === 'object') {
+            return {
+                reply: parsed.reply || parsed.response || 'Updated your frame.',
+                changes: parsed.changes || {},
+                suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : []
+            };
+        }
+    } catch (_) {
+        // Try finding first JSON object inside text
+        const objMatch = str.match(/\{[\s\S]*\}/);
+        if (objMatch) {
+            try {
+                const parsed = JSON.parse(objMatch[0]);
+                return {
+                    reply: parsed.reply || parsed.response || 'Updated your frame.',
+                    changes: parsed.changes || parsed,
+                    suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : []
+                };
+            } catch (_) {}
+        }
+    }
+
+    // Final fallback: run local regex parser on text
+    const local = parseLocalCommand(str);
+    return {
+        reply: str,
+        changes: local?.changes || {},
+        suggestions: []
+    };
+}
+
+async function callLLM(userMessage) {
+    const systemPrompt = buildSystemPrompt();
+    const recentHistory = aiChatHistory.slice(-8);
+
+    if (aiConfig.provider === 'openai') {
+        return await callOpenAI(systemPrompt, recentHistory, userMessage);
     } else if (aiConfig.provider === 'anthropic') {
-        return await callAnthropic(systemPrompt, userMessage);
+        return await callAnthropic(systemPrompt, recentHistory, userMessage);
+    } else if (aiConfig.provider === 'huggingface') {
+        return await callHuggingFace(systemPrompt, recentHistory, userMessage);
     } else if (aiConfig.provider === 'local') {
-        return await callOllama(systemPrompt, userMessage);
+        return await callOllama(systemPrompt, recentHistory, userMessage);
     }
     throw new Error(`Unsupported AI provider: ${aiConfig.provider}`);
 }
 
-async function callHuggingFace(systemPrompt, userMessage) {
+async function callOpenAI(systemPrompt, history, userMessage) {
+    const model = aiConfig.model || DEFAULT_MODELS.openai;
+    const useVision = aiConfig.enableVision && Boolean(state.artworkAnalysis?.thumbnailDataUrl);
+
+    const userContent = useVision
+        ? [
+            { type: 'text', text: userMessage },
+            { type: 'image_url', image_url: { url: state.artworkAnalysis.thumbnailDataUrl, detail: 'low' } }
+        ]
+        : userMessage;
+
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${aiConfig.apiKey}`
+        },
+        body: JSON.stringify({
+            model,
+            response_format: { type: 'json_object' },
+            messages: [
+                { role: 'system', content: systemPrompt },
+                ...history,
+                { role: 'user', content: userContent }
+            ],
+            temperature: 0.5
+        })
+    });
+
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error?.message || `OpenAI API error (${response.status})`);
+    }
+
+    const data = await response.json();
+    return parseStructuredLLMOutput(data.choices?.[0]?.message?.content);
+}
+
+async function callAnthropic(systemPrompt, history, userMessage) {
+    const model = aiConfig.model || DEFAULT_MODELS.anthropic;
+    const useVision = aiConfig.enableVision && Boolean(state.artworkAnalysis?.thumbnailDataUrl);
+
+    const userContent = useVision
+        ? [
+            {
+                type: 'image',
+                source: {
+                    type: 'base64',
+                    media_type: 'image/jpeg',
+                    data: state.artworkAnalysis.thumbnailDataUrl.split(',')[1]
+                }
+            },
+            { type: 'text', text: userMessage }
+        ]
+        : userMessage;
+
+    const tools = [{
+        name: 'style_nft_frame',
+        description: 'Apply frame setting changes and/or propose up to 3 clickable frame style suggestions for the NFT.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                reply: { type: 'string', description: 'Short friendly explanation for the user' },
+                changes: FRAME_CHANGE_SCHEMA,
+                suggestions: {
+                    type: 'array',
+                    maxItems: 3,
+                    items: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string' },
+                            description: { type: 'string' },
+                            changes: FRAME_CHANGE_SCHEMA
+                        },
+                        required: ['name', 'changes']
+                    }
+                }
+            },
+            required: ['reply']
+        }
+    }];
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': aiConfig.apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+            model,
+            max_tokens: 1024,
+            system: systemPrompt,
+            tools,
+            tool_choice: { type: 'tool', name: 'style_nft_frame' },
+            messages: [
+                ...history,
+                { role: 'user', content: userContent }
+            ]
+        })
+    });
+
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error?.message || `Anthropic API error (${response.status})`);
+    }
+
+    const data = await response.json();
+    const toolBlock = (data.content || []).find(b => b.type === 'tool_use');
+    if (toolBlock?.input) {
+        return {
+            reply: toolBlock.input.reply || 'Updated your frame.',
+            changes: toolBlock.input.changes || {},
+            suggestions: Array.isArray(toolBlock.input.suggestions) ? toolBlock.input.suggestions : []
+        };
+    }
+    const textBlock = (data.content || []).find(b => b.type === 'text');
+    return parseStructuredLLMOutput(textBlock?.text || '');
+}
+
+async function callHuggingFace(systemPrompt, history, userMessage) {
     const model = aiConfig.model || DEFAULT_MODELS.huggingface;
     const response = await fetch('https://router.huggingface.co/v1/chat/completions', {
         method: 'POST',
@@ -1669,9 +2454,10 @@ async function callHuggingFace(systemPrompt, userMessage) {
             model,
             messages: [
                 { role: 'system', content: systemPrompt },
+                ...history,
                 { role: 'user', content: userMessage }
             ],
-            max_tokens: 400,
+            max_tokens: 550,
             temperature: 0.4
         })
     });
@@ -1685,73 +2471,19 @@ async function callHuggingFace(systemPrompt, userMessage) {
     }
 
     const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error('Unexpected response format from Hugging Face.');
-    return content;
+    return parseStructuredLLMOutput(data.choices?.[0]?.message?.content);
 }
 
-async function callOpenAI(systemPrompt, userMessage) {
-    const model = aiConfig.model || DEFAULT_MODELS.openai;
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${aiConfig.apiKey}`
-        },
-        body: JSON.stringify({
-            model,
-            messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userMessage }
-            ],
-            temperature: 0.4
-        })
-    });
-
-    if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error?.message || `OpenAI API error (${response.status})`);
-    }
-
-    const data = await response.json();
-    return data.choices[0].message.content;
-}
-
-async function callAnthropic(systemPrompt, userMessage) {
-    const model = aiConfig.model || DEFAULT_MODELS.anthropic;
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': aiConfig.apiKey,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true'
-        },
-        body: JSON.stringify({
-            model,
-            max_tokens: 1024,
-            system: systemPrompt,
-            messages: [{ role: 'user', content: userMessage }]
-        })
-    });
-
-    if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error?.message || `Anthropic API error (${response.status})`);
-    }
-
-    const data = await response.json();
-    return data.content[0].text;
-}
-
-async function callOllama(systemPrompt, userMessage) {
+async function callOllama(systemPrompt, history, userMessage) {
     const model = aiConfig.model || DEFAULT_MODELS.local;
+    const transcript = history.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n');
     const response = await fetch(`${aiConfig.localUrl}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             model,
-            prompt: `${systemPrompt}\n\nUser: ${userMessage}\nAssistant:`,
+            format: 'json',
+            prompt: `${systemPrompt}\n\n${transcript}\nUser: ${userMessage}\nAssistant:`,
             stream: false
         })
     });
@@ -1761,132 +2493,61 @@ async function callOllama(systemPrompt, userMessage) {
     }
 
     const data = await response.json();
-    return data.response;
-}
-
-function parseAIResponse(response) {
-    const changes = {};
-
-    // Primary path: parse structured JSON from CHANGES: {...}
-    const jsonMatch = response.match(/CHANGES:\s*(\{[\s\S]*?\})/);
-    if (jsonMatch) {
-        try {
-            const parsed = JSON.parse(jsonMatch[1]);
-            if (parsed && typeof parsed === 'object') {
-                return parsed; // Do NOT let keyword fallbacks overwrite valid JSON!
-            }
-        } catch (e) {
-            console.warn('Failed to parse CHANGES JSON, falling back to regex:', e);
-        }
-    }
-
-    // Fallback path: real RegExp matching (only when JSON was absent or malformed)
-    const text = response.toLowerCase();
-
-    const sizeMatch = text.match(/(\d+)\s*[x×]\s*(\d+)/);
-    if (sizeMatch) {
-        changes.printWidth = parseInt(sizeMatch[1], 10);
-        changes.printHeight = parseInt(sizeMatch[2], 10);
-    }
-
-    const borderMatch = text.match(/border[^\d]{0,15}(\d+(?:\.\d+)?)\s*(?:inch|")/);
-    if (borderMatch) {
-        changes.borderSize = parseFloat(borderMatch[1]);
-    }
-
-    // Frame material (explicitly avoid confusing "qr ... gold/silver" with frame material)
-    if (/\bmatch[- ]mat\b.*frame|frame.*\bmatch[- ]mat\b/.test(text)) changes.frameMaterial = 'match-mat';
-    else if (/black\s*wood|wood-black/.test(text)) changes.frameMaterial = 'wood-black';
-    else if (/walnut/.test(text)) changes.frameMaterial = 'wood-walnut';
-    else if (/\boak\b/.test(text)) changes.frameMaterial = 'wood-oak';
-    else if (/black\s*metal|metal-black/.test(text)) changes.frameMaterial = 'metal-black';
-    else if (/gold\s*(?:metal|frame)|frame[^.\n]{0,20}gold/.test(text)) changes.frameMaterial = 'metal-gold';
-    else if (/silver\s*(?:metal|frame)|frame[^.\n]{0,20}silver/.test(text)) changes.frameMaterial = 'metal-silver';
-    else if (/bronze\s*(?:metal|frame)|frame[^.\n]{0,20}bronze/.test(text)) changes.frameMaterial = 'metal-bronze';
-
-    // Mat color
-    if (/white\s*mat|mat[^.\n]{0,15}white/.test(text)) changes.matColor = '#ffffff';
-    else if (/cream/.test(text)) changes.matColor = '#f5f5dc';
-    else if (/black\s*mat|mat[^.\n]{0,15}black/.test(text)) changes.matColor = '#000000';
-    else if (/charcoal/.test(text)) changes.matColor = '#2c2c2c';
-    else if (/brown\s*mat|mat[^.\n]{0,15}brown/.test(text)) changes.matColor = '#8b4513';
-    else if (/royal\s*blue|blue\s*mat|mat[^.\n]{0,15}blue/.test(text)) changes.matColor = '#4169e1';
-    else if (/crimson|red\s*mat|mat[^.\n]{0,15}red/.test(text)) changes.matColor = '#dc143c';
-
-    // QR position
-    if (/qr[^.\n]{0,30}bottom[- ]left|bottom[- ]left[^.\n]{0,30}qr/.test(text)) changes.qrPosition = 'bottom-left';
-    else if (/qr[^.\n]{0,30}bottom[- ]right|bottom[- ]right[^.\n]{0,30}qr/.test(text)) changes.qrPosition = 'bottom-right';
-    else if (/qr[^.\n]{0,30}(?:bottom[- ])?center|center[^.\n]{0,30}qr/.test(text)) changes.qrPosition = 'bottom-center';
-
-    // QR size
-    if (/qr[^.\n]{0,25}small|small[^.\n]{0,25}qr/.test(text)) changes.qrSize = 'small';
-    else if (/qr[^.\n]{0,25}large|large[^.\n]{0,25}qr/.test(text)) changes.qrSize = 'large';
-    else if (/qr[^.\n]{0,25}medium|medium[^.\n]{0,25}qr/.test(text)) changes.qrSize = 'medium';
-
-    // QR border color
-    if (/qr[^.\n]{0,30}match[- ]mat|match[- ]mat[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = 'match-mat';
-    else if (/qr[^.\n]{0,30}gold|gold[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = '#ffd700';
-    else if (/qr[^.\n]{0,30}silver|silver[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = '#c0c0c0';
-    else if (/qr[^.\n]{0,30}white|white[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = '#ffffff';
-    else if (/qr[^.\n]{0,30}black|black[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = '#000000';
-    else if (/qr[^.\n]{0,30}bronze|bronze[^.\n]{0,30}qr/.test(text)) changes.qrBorderColor = '#cd7f32';
-
-    return changes;
+    return parseStructuredLLMOutput(data.response);
 }
 
 async function applyFrameChanges(changes) {
     if (!changes || typeof changes !== 'object') return [];
-    const applied = [];
+    const before = captureFrameSnapshot();
 
     const w = Number(changes.printWidth);
     const h = Number(changes.printHeight);
     if (w >= 4 && w <= 40 && h >= 4 && h <= 40) {
         state.selectedSize = { width: w, height: h };
-        applied.push(`size to ${w}"×${h}"`);
     }
-
     if (changes.borderSize !== undefined && VALID_BORDER_SIZES.has(Number(changes.borderSize))) {
         state.borderSize = Number(changes.borderSize);
-        applied.push(`border to ${state.borderSize}"`);
     }
-
     if (VALID_FRAME_MATERIALS.has(changes.frameMaterial)) {
         state.frameMaterial = changes.frameMaterial;
-        applied.push(`frame material to ${changes.frameMaterial}`);
     }
-
-    if (VALID_MAT_COLORS.has(String(changes.matColor || '').toLowerCase())) {
-        state.matColor = changes.matColor.toLowerCase();
-        applied.push('mat board color');
+    if (VALID_EXPORT_STYLES.has(changes.exportStyle)) {
+        state.exportStyle = changes.exportStyle;
     }
-
+    if (changes.exportDpi === 150 || changes.exportDpi === 300) {
+        state.exportDpi = changes.exportDpi;
+    }
+    if (typeof changes.matColor === 'string' && HEX_COLOR_RE.test(changes.matColor.trim())) {
+        state.matColor = changes.matColor.trim().toLowerCase();
+    }
     if (VALID_QR_POSITIONS.has(changes.qrPosition)) {
         state.qrPosition = changes.qrPosition;
-        applied.push(`QR position to ${changes.qrPosition}`);
     }
-
     if (VALID_QR_SIZES.has(changes.qrSize)) {
         state.qrSize = changes.qrSize;
-        applied.push(`QR size to ${changes.qrSize}`);
     }
-
-    if (VALID_QR_BORDER_COLORS.has(String(changes.qrBorderColor || '').toLowerCase())) {
-        state.qrBorderColor = changes.qrBorderColor.toLowerCase();
-        applied.push('QR border color');
+    if (typeof changes.qrBorderColor === 'string') {
+        const qrCol = changes.qrBorderColor.trim().toLowerCase();
+        if (qrCol === 'match-mat' || HEX_COLOR_RE.test(qrCol)) {
+            state.qrBorderColor = qrCol;
+        }
     }
-
     if (changes.qrBorderWidth !== undefined && VALID_QR_BORDER_WIDTHS.has(Number(changes.qrBorderWidth))) {
         state.qrBorderWidth = Number(changes.qrBorderWidth);
-        applied.push('QR border width');
+    }
+
+    const after = captureFrameSnapshot();
+    const diffChips = computeDiffChips(before, after);
+
+    if (diffChips.length > 0) {
+        pushUndoSnapshot(before);
     }
 
     syncUIWithState();
-
-    if (state.nftData && applied.length > 0) {
+    if (state.nftData && diffChips.length > 0) {
         await generatePreview();
     }
-
-    return applied;
+    return diffChips;
 }
 
 // ==================== OWNERSHIP PROOF ====================
@@ -2024,11 +2685,7 @@ async function connectWithWalletConnect(btn, originalText) {
     });
 
     window._wcProvider = provider;
-
-    provider.on('display_uri', (uri) => {
-        showWcQrCode(uri, 'Connect with WalletConnect');
-    });
-
+    provider.on('display_uri', (uri) => showWcQrCode(uri, 'Connect with WalletConnect'));
     provider.on('connect', () => {
         const statusEl = document.getElementById('wcQrStatus');
         if (statusEl) statusEl.textContent = '✓ Connected! Check your wallet to approve the signature…';
@@ -2106,15 +2763,11 @@ async function doSignMessage(provider, userAddress, btn) {
 
 function generateQRCodeUrl() {
     if (!state.nftData) return '';
-
-    if (state.nftData.isCustomImage) {
-        return state.nftData.customQrUrl || '';
-    }
+    if (state.nftData.isCustomImage) return state.nftData.customQrUrl || '';
 
     const basePath = window.location.pathname.replace(/[^/]*$/, '');
     const baseUrl = `${window.location.origin}${basePath}verify.html`;
 
-    // Compact v1 proof URL (~250 chars instead of ~850 chars) so print QR codes remain crisp & scannable
     if (state.ownershipProof) {
         const params = new URLSearchParams({
             v: '1',
@@ -2171,11 +2824,10 @@ async function uploadToIPFS(pinataJwt) {
 
     try {
         hideError();
-        uploadBtn.textContent = '⏳ Rendering & Uploading…';
+        uploadBtn.textContent = '⏳ Uploading…';
         uploadBtn.disabled = true;
         ipfsResult?.classList.add('hidden');
 
-        // Render clean, non-tainted high-res PNG for IPFS
         const exportCanvas = document.createElement('canvas');
         const loaded = await loadImageCORSSafe(state.nftData.image);
         try {
@@ -2216,13 +2868,13 @@ async function uploadToIPFS(pinataJwt) {
 
         uploadBtn.textContent = '✅ Uploaded!';
         setTimeout(() => {
-            uploadBtn.textContent = '📤 Upload to IPFS (Pinata)';
+            uploadBtn.textContent = '📤 IPFS (Pinata)';
             uploadBtn.disabled = false;
         }, 3000);
     } catch (error) {
         console.error('IPFS upload error:', error);
         showError('Failed to upload to IPFS: ' + error.message);
-        uploadBtn.textContent = '📤 Upload to IPFS (Pinata)';
+        uploadBtn.textContent = '📤 IPFS (Pinata)';
         uploadBtn.disabled = false;
     }
 }
@@ -2235,9 +2887,7 @@ function copyIPFSLink() {
     navigator.clipboard.writeText(ipfsLink).then(() => {
         const originalText = copyBtn.textContent;
         copyBtn.textContent = '✅ Copied!';
-        setTimeout(() => {
-            copyBtn.textContent = originalText;
-        }, 2000);
+        setTimeout(() => { copyBtn.textContent = originalText; }, 2000);
     }).catch(err => {
         console.error('Failed to copy:', err);
         showError('Failed to copy link.');

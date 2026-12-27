@@ -4,21 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://esm.sh; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*; base-uri 'self'; form-action 'none';">
-    <meta name="description" content="Create custom print-ready frames for your NFTs with verifiable QR codes">
+    <meta name="description" content="Create custom print-ready frames for your NFTs with AI artwork color matching and verifiable QR codes">
     <title>NFT Frame Studio</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%238b5cf6'/%3E%3Crect x='10' y='10' width='44' height='44' rx='4' fill='none' stroke='%23ffd700' stroke-width='6'/%3E%3Crect x='18' y='18' width='28' height='28' fill='%23ffffff'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="styles.css?v=26">
+    <link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
-    <div class="container">
+    <div class="container studio-container">
         <header>
             <h1>🖼️ NFT Frame Studio</h1>
-            <p class="subtitle">Transform your NFTs into beautiful framed prints</p>
+            <p class="subtitle">Transform your NFTs into museum-ready framed prints with AI color matching &amp; verifiable QR proofs</p>
         </header>
 
         <main>
             <!-- Step 1: NFT Input -->
-            <section class="card" id="nft-input-section">
+            <section class="card input-card-centered" id="nft-input-section">
                 <h2>1. Select Your NFT</h2>
 
                 <!-- Tab Navigation -->
@@ -31,15 +31,27 @@
 
                 <!-- Manual Entry Tab -->
                 <div id="manual-tab" class="tab-content">
-                    <div class="form-group">
-                        <label for="network">Network</label>
-                        <select id="network" class="input-field">
-                            <option value="ethereum">Ethereum</option>
-                            <option value="polygon">Polygon</option>
-                            <option value="base">Base</option>
-                            <option value="arbitrum">Arbitrum</option>
-                            <option value="optimism">Optimism</option>
-                        </select>
+                    <div class="form-row-grid">
+                        <div class="form-group">
+                            <label for="network">Network</label>
+                            <select id="network" class="input-field">
+                                <option value="ethereum">Ethereum</option>
+                                <option value="polygon">Polygon</option>
+                                <option value="base">Base</option>
+                                <option value="arbitrum">Arbitrum</option>
+                                <option value="optimism">Optimism</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="tokenId">Token ID</label>
+                            <input
+                                type="text"
+                                id="tokenId"
+                                class="input-field"
+                                placeholder="1"
+                            >
+                        </div>
                     </div>
 
                     <div class="form-group">
@@ -53,46 +65,36 @@
                         >
                     </div>
 
-                    <div class="form-group">
-                        <label for="tokenId">Token ID</label>
-                        <input
-                            type="text"
-                            id="tokenId"
-                            class="input-field"
-                            placeholder="1"
-                        >
-                    </div>
-
                     <button id="loadNftBtn" class="btn btn-primary">Load NFT</button>
                 </div>
 
                 <!-- Wallet Browser Tab -->
                 <div id="wallet-tab" class="tab-content hidden">
-                    <div class="form-group">
-                        <label for="walletNetwork">Network</label>
-                        <select id="walletNetwork" class="input-field">
-                            <option value="ethereum">Ethereum</option>
-                            <option value="polygon">Polygon</option>
-                            <option value="base">Base</option>
-                            <option value="arbitrum">Arbitrum</option>
-                            <option value="optimism">Optimism</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="walletAddress">Wallet Address</label>
-                        <input
-                            type="text"
-                            id="walletAddress"
-                            class="input-field"
-                            placeholder="0x... (your wallet address)"
-                            pattern="0x[a-fA-F0-9]{40}"
-                        >
+                    <div class="form-row-grid">
+                        <div class="form-group">
+                            <label for="walletNetwork">Network</label>
+                            <select id="walletNetwork" class="input-field">
+                                <option value="ethereum">Ethereum</option>
+                                <option value="polygon">Polygon</option>
+                                <option value="base">Base</option>
+                                <option value="arbitrum">Arbitrum</option>
+                                <option value="optimism">Optimism</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="walletAddress">Wallet Address</label>
+                            <input
+                                type="text"
+                                id="walletAddress"
+                                class="input-field"
+                                placeholder="0x... (your wallet address)"
+                                pattern="0x[a-fA-F0-9]{40}"
+                            >
+                        </div>
                     </div>
                     <button id="loadWalletBtn" class="btn btn-primary">Load My NFTs</button>
 
-                    <div id="walletNftsGrid" class="nft-grid hidden">
-                        <!-- NFTs will be populated here -->
-                    </div>
+                    <div id="walletNftsGrid" class="nft-grid hidden"></div>
                 </div>
 
                 <!-- Popular Collections Tab -->
@@ -107,11 +109,9 @@
                         >
                     </div>
 
-                    <div id="collectionsGrid" class="collections-grid">
-                        <!-- Collections will be populated here -->
-                    </div>
+                    <div id="collectionsGrid" class="collections-grid"></div>
 
-                    <div id="collectionNftsSection" class="hidden" style="margin-top: 2rem;">
+                    <div id="collectionNftsSection" class="hidden" style="margin-top: 1.5rem;">
                         <h3 id="collectionNftsTitle" style="margin-bottom: 1rem;"></h3>
                         <div class="form-group">
                             <label for="tokenIdSearch">Enter Token ID</label>
@@ -137,23 +137,25 @@
                             accept="image/*"
                         >
                     </div>
-                    <div class="form-group">
-                        <label for="customImageName">Artwork Title (Optional)</label>
-                        <input
-                            type="text"
-                            id="customImageName"
-                            class="input-field"
-                            placeholder="My Artwork"
-                        >
-                    </div>
-                    <div class="form-group">
-                        <label for="customQrUrl">Custom QR Link (Optional)</label>
-                        <input
-                            type="url"
-                            id="customQrUrl"
-                            class="input-field"
-                            placeholder="https://... (leave blank to omit QR code)"
-                        >
+                    <div class="form-row-grid">
+                        <div class="form-group">
+                            <label for="customImageName">Artwork Title (Optional)</label>
+                            <input
+                                type="text"
+                                id="customImageName"
+                                class="input-field"
+                                placeholder="My Artwork"
+                            >
+                        </div>
+                        <div class="form-group">
+                            <label for="customQrUrl">Custom QR Link (Optional)</label>
+                            <input
+                                type="url"
+                                id="customQrUrl"
+                                class="input-field"
+                                placeholder="https://... (blank to omit QR)"
+                            >
+                        </div>
                     </div>
                     <button id="loadCustomImageBtn" class="btn btn-primary">Load Custom Image</button>
                 </div>
@@ -162,380 +164,369 @@
                 <div id="error" class="error hidden" role="alert"></div>
             </section>
 
-            <!-- Step 2: NFT Preview -->
-            <section class="card hidden" id="nft-preview-section">
-                <h2>2. Your NFT</h2>
-                <div id="nftInfo" class="nft-info">
-                    <img id="nftImage" alt="NFT" class="nft-image">
-                    <div class="nft-details">
-                        <h3 id="nftName"></h3>
-                        <p id="nftDescription"></p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Step 3: AI Assistant -->
-            <section class="card hidden" id="ai-assistant-section">
-                <h2>3. 🤖 AI Frame Assistant</h2>
-                <p class="subtitle" style="color: var(--text-secondary); margin-bottom: 1rem;">
-                    Describe what you want, and I'll adjust your frame settings!
-                </p>
-
-                <div class="ai-config">
-                    <button class="btn-small" id="configureApiBtn">⚙️ Configure API</button>
-                    <div id="apiConfigPanel" class="api-config-panel hidden">
-                        <div class="form-group">
-                            <label for="apiProvider">AI Provider</label>
-                            <select id="apiProvider" class="input-field">
-                                <option value="huggingface">Hugging Face Inference Providers (Free tier)</option>
-                                <option value="openai">OpenAI (GPT-4o mini)</option>
-                                <option value="anthropic">Anthropic (Claude Sonnet)</option>
-                                <option value="local">Local LLM (Ollama)</option>
-                            </select>
+            <!-- 2-Column Interactive Studio Workspace -->
+            <div id="studio-workspace" class="studio-workspace hidden">
+                <!-- Left Column: Loaded Artwork Summary + Tabbed AI Stylist / Customize / Print -->
+                <div class="studio-controls-col">
+                    <!-- Loaded NFT Summary & Extracted Color Palette -->
+                    <section class="card nft-summary-card" id="nft-preview-section">
+                        <div class="nft-summary-top">
+                            <img id="nftImage" alt="NFT" class="nft-thumb">
+                            <div class="nft-summary-meta">
+                                <h2 class="nft-summary-title" id="nftName"></h2>
+                                <p class="nft-summary-desc" id="nftDescription"></p>
+                                <div id="artworkPaletteSection" class="palette-bar hidden">
+                                    <span class="palette-label">Artwork Palette:</span>
+                                    <div id="artworkPaletteSwatches" class="palette-swatches"></div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="form-group" id="apiKeyGroup">
-                            <label for="apiKey">API Key</label>
-                            <input type="password" id="apiKey" class="input-field" placeholder="Enter your API token">
-                            <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem;" id="apiKeyHelp">
-                                Your key is stored locally in your browser and never sent to our servers.
-                            </p>
+                        <div class="auto-match-cta-row">
+                            <button id="autoMatchBtn" class="btn btn-accent">✨ Auto-Match Frame to Artwork</button>
                         </div>
-                        <div class="form-group hidden" id="localUrlGroup">
-                            <label for="localUrl">Ollama URL</label>
-                            <input type="text" id="localUrl" class="input-field" placeholder="http://localhost:11434" value="http://localhost:11434">
+                    </section>
+
+                    <!-- Studio Panel Tabs -->
+                    <section class="card studio-panel-card">
+                        <div class="studio-tabs" role="tablist">
+                            <button class="studio-tab-btn active" data-studio-tab="ai" role="tab" aria-selected="true">🤖 AI Stylist</button>
+                            <button class="studio-tab-btn" data-studio-tab="customize" role="tab" aria-selected="false">🎨 Customize</button>
+                            <button class="studio-tab-btn" data-studio-tab="print" role="tab" aria-selected="false">🖨️ Print &amp; Pricing</button>
                         </div>
-                        <div class="form-group" id="modelNameGroup">
-                            <label for="apiModel">Model (Optional override)</label>
-                            <input type="text" id="apiModel" class="input-field" placeholder="Leave blank for provider default">
+
+                        <!-- Studio Tab 1: AI Stylist -->
+                        <div id="studio-ai-tab" class="studio-tab-content">
+                            <div id="ai-assistant-section">
+                                <div class="ai-header-bar">
+                                    <span class="ai-mode-badge" id="aiModeBadge">⚡ Instant Local Mode + Color AI</span>
+                                    <div class="ai-header-actions">
+                                        <button class="btn-chip" id="suggestThreeBtn">🎨 Suggest 3 Looks</button>
+                                        <button class="btn-chip" id="configureApiBtn">⚙️ API / Vision</button>
+                                    </div>
+                                </div>
+
+                                <div id="apiConfigPanel" class="api-config-panel hidden">
+                                    <div class="form-group">
+                                        <label for="apiProvider">AI Provider (Optional — for Vision &amp; creative prompts)</label>
+                                        <select id="apiProvider" class="input-field">
+                                            <option value="huggingface">Hugging Face Inference Providers</option>
+                                            <option value="openai">OpenAI (GPT-4o mini — Supports Vision 👁️)</option>
+                                            <option value="anthropic">Anthropic (Claude Sonnet — Supports Vision 👁️)</option>
+                                            <option value="local">Local LLM (Ollama)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" id="apiKeyGroup">
+                                        <label for="apiKey">API Key</label>
+                                        <input type="password" id="apiKey" class="input-field" placeholder="Enter your API token">
+                                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem;" id="apiKeyHelp">
+                                            Stored locally in your browser. Direct commands &amp; Auto-Match work even without a key.
+                                        </p>
+                                    </div>
+                                    <div class="form-group hidden" id="localUrlGroup">
+                                        <label for="localUrl">Ollama URL</label>
+                                        <input type="text" id="localUrl" class="input-field" placeholder="http://localhost:11434" value="http://localhost:11434">
+                                    </div>
+                                    <div class="form-group" id="modelNameGroup">
+                                        <label for="apiModel">Model (Optional override)</label>
+                                        <input type="text" id="apiModel" class="input-field" placeholder="Leave blank for provider default">
+                                    </div>
+                                    <div class="form-group checkbox-group" id="visionToggleGroup">
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="enableVisionCheckbox" checked>
+                                            <span>👁️ Send 256×256 artwork thumbnail to OpenAI/Anthropic Vision</span>
+                                        </label>
+                                    </div>
+                                    <button class="btn btn-primary" id="saveApiConfigBtn">Save Configuration</button>
+                                </div>
+
+                                <!-- Clickable Visual Style Cards Tray -->
+                                <div id="styleSuggestionsTray" class="style-suggestions-tray hidden"></div>
+
+                                <div class="chat-container" id="chatContainer">
+                                    <div class="chat-messages" id="chatMessages">
+                                        <div class="chat-message assistant">
+                                            <strong>AI Stylist:</strong> 👋 Direct commands and <strong>✨ Auto-Match</strong> work instantly without any API key! Watch the live preview update beside this chat.
+                                            <ul style="margin-top: 0.5rem; padding-left: 1.25rem; font-size: 0.85rem;">
+                                                <li>"Match my artwork" or "Suggest 3 looks"</li>
+                                                <li>"24x36 walnut frame with cream mat and silver QR bottom right"</li>
+                                                <li>"Make the border thicker" / "Undo"</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="chat-input-container">
+                                    <textarea
+                                        id="chatInput"
+                                        class="chat-input"
+                                        placeholder="Type a style request (e.g., '24x36 black mat, thicker border' or 'suggest 3 looks')..."
+                                        rows="2"
+                                    ></textarea>
+                                    <button id="sendChatBtn" class="btn btn-primary chat-send-btn">
+                                        <span id="sendBtnText">Send</span>
+                                        <span id="sendBtnLoader" class="hidden">⏳</span>
+                                    </button>
+                                </div>
+
+                                <div class="quick-prompts">
+                                    <div class="quick-prompt-buttons">
+                                        <button class="quick-prompt-btn" data-prompt="Suggest 3 looks for my artwork">✨ 3 Artwork Looks</button>
+                                        <button class="quick-prompt-btn" data-prompt="Make it elegant and classic">Elegant &amp; Classic</button>
+                                        <button class="quick-prompt-btn" data-prompt="Make it modern and minimalist">Modern &amp; Minimal</button>
+                                        <button class="quick-prompt-btn" data-prompt="Vintage gallery style">Vintage Gallery</button>
+                                        <button class="quick-prompt-btn" data-prompt="Make the border thinner">Thinner Border</button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <button class="btn btn-primary" id="saveApiConfigBtn">Save Configuration</button>
-                    </div>
-                </div>
 
-                <div class="chat-container" id="chatContainer">
-                    <div class="chat-messages" id="chatMessages">
-                        <div class="chat-message assistant">
-                            <strong>AI Assistant:</strong> 👋 Hi! Describe how you'd like to style your frame. Configure a free <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color);">Hugging Face token</a>, OpenAI, Anthropic, or local Ollama in <strong>Configure API</strong> — or use the instant quick style presets below (works offline too!).
-                            <p style="margin-top: 0.75rem; font-size: 0.9rem;">Try saying things like:</p>
-                            <ul style="margin-top: 0.5rem; padding-left: 1.5rem;">
-                                <li>"Make the frame gold with a 2 inch border"</li>
-                                <li>"Change the QR code to silver with a thick border"</li>
-                                <li>"Use a black mat board"</li>
-                                <li>"Make it 24x36 inches"</li>
-                                <li>"Put the QR code in the bottom right"</li>
-                            </ul>
+                        <!-- Studio Tab 2: Manual Customize -->
+                        <div id="studio-customize-tab" class="studio-tab-content hidden">
+                            <div id="size-selection-section" class="form-group">
+                                <label>Print Size</label>
+                                <div class="size-grid compact-size-grid">
+                                    <button class="size-btn" data-width="4" data-height="6">4" × 6"</button>
+                                    <button class="size-btn" data-width="5" data-height="7">5" × 7"</button>
+                                    <button class="size-btn" data-width="8" data-height="10">8" × 10"</button>
+                                    <button class="size-btn" data-width="11" data-height="14">11" × 14"</button>
+                                    <button class="size-btn" data-width="12" data-height="16">12" × 16"</button>
+                                    <button class="size-btn active" data-width="16" data-height="20">16" × 20"</button>
+                                    <button class="size-btn" data-width="18" data-height="24">18" × 24"</button>
+                                    <button class="size-btn" data-width="24" data-height="36">24" × 36"</button>
+                                    <button class="size-btn" data-width="30" data-height="40">30" × 40"</button>
+                                    <button class="size-btn" data-width="40" data-height="20">40" × 20"</button>
+                                    <button class="size-btn" data-width="20" data-height="40">20" × 40"</button>
+                                </div>
+                                <div id="selectedSize" class="selected-info">Selected: 16" × 20"</div>
+                            </div>
+
+                            <div id="frame-customization-section">
+                                <div class="form-group">
+                                    <label>Border Size</label>
+                                    <div class="button-group">
+                                        <button class="option-btn" data-border="0.5">0.5"</button>
+                                        <button class="option-btn" data-border="1">1"</button>
+                                        <button class="option-btn active" data-border="2">2"</button>
+                                        <button class="option-btn" data-border="3">3"</button>
+                                        <button class="option-btn" data-border="4">4"</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Frame Material</label>
+                                    <div class="button-group">
+                                        <button class="option-btn" data-material="wood-black">Black Wood</button>
+                                        <button class="option-btn" data-material="wood-walnut">Walnut</button>
+                                        <button class="option-btn" data-material="wood-oak">Oak</button>
+                                        <button class="option-btn active" data-material="metal-gold">Gold Metal</button>
+                                        <button class="option-btn" data-material="metal-silver">Silver Metal</button>
+                                        <button class="option-btn" data-material="metal-bronze">Bronze Metal</button>
+                                        <button class="option-btn" data-material="metal-black">Black Metal</button>
+                                        <button class="option-btn" data-material="match-mat">Match Mat</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Export Frame Finish</label>
+                                    <div class="button-group">
+                                        <button class="option-btn active" data-export-style="flat">Flat Print Border</button>
+                                        <button class="option-btn" data-export-style="textured">Textured / Beveled</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Mat Board Color</label>
+                                    <div class="button-group">
+                                        <button class="option-btn active" data-mat-color="#ffffff">White</button>
+                                        <button class="option-btn" data-mat-color="#f5f5dc">Cream</button>
+                                        <button class="option-btn" data-mat-color="#000000">Black</button>
+                                        <button class="option-btn" data-mat-color="#2c2c2c">Charcoal</button>
+                                        <button class="option-btn" data-mat-color="#8b4513">Brown</button>
+                                        <button class="option-btn" data-mat-color="#4169e1">Royal Blue</button>
+                                        <button class="option-btn" data-mat-color="#dc143c">Crimson</button>
+                                        <label class="color-picker-chip" title="Pick custom mat hex color">
+                                            <span>Custom</span>
+                                            <input type="color" id="customMatColorPicker" value="#ffffff">
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>QR Code Position</label>
+                                    <div class="button-group">
+                                        <button class="option-btn" data-qr-position="bottom-left">Bottom Left</button>
+                                        <button class="option-btn active" data-qr-position="bottom-center">Bottom Center</button>
+                                        <button class="option-btn" data-qr-position="bottom-right">Bottom Right</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>QR Code Size</label>
+                                    <div class="button-group">
+                                        <button class="option-btn" data-qr-size="small">Small</button>
+                                        <button class="option-btn active" data-qr-size="medium">Medium</button>
+                                        <button class="option-btn" data-qr-size="large">Large</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>QR Code Border Color</label>
+                                    <div class="button-group">
+                                        <button class="option-btn active" data-qr-border-color="#ffd700">Gold</button>
+                                        <button class="option-btn" data-qr-border-color="#c0c0c0">Silver</button>
+                                        <button class="option-btn" data-qr-border-color="#000000">Black</button>
+                                        <button class="option-btn" data-qr-border-color="#ffffff">White</button>
+                                        <button class="option-btn" data-qr-border-color="#cd7f32">Bronze</button>
+                                        <button class="option-btn" data-qr-border-color="#ff0000">Red</button>
+                                        <button class="option-btn" data-qr-border-color="#0000ff">Blue</button>
+                                        <button class="option-btn" data-qr-border-color="match-mat">Match Mat</button>
+                                        <label class="color-picker-chip" title="Pick custom QR border hex color">
+                                            <span>Custom</span>
+                                            <input type="color" id="customQrBorderColorPicker" value="#ffd700">
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>QR Code Border Width</label>
+                                    <div class="button-group">
+                                        <button class="option-btn" data-qr-border-width="0.05">Thin</button>
+                                        <button class="option-btn active" data-qr-border-width="0.1">Standard</button>
+                                        <button class="option-btn" data-qr-border-width="0.15">Medium</button>
+                                        <button class="option-btn" data-qr-border-width="0.2">Thick</button>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Export Resolution</label>
+                                    <div class="button-group">
+                                        <button class="option-btn active" data-export-dpi="300">300 DPI (Print)</button>
+                                        <button class="option-btn" data-export-dpi="150">150 DPI (Fast/Mobile)</button>
+                                    </div>
+                                </div>
+
+                                <!-- Ownership Proof -->
+                                <div id="ownershipProofBlock" class="form-group" style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 2px solid rgba(139, 92, 246, 0.2);">
+                                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                                        <span>🔐 Ownership Proof (Optional)</span>
+                                        <span class="badge" style="background: #10b981; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem;">100% Safe</span>
+                                    </label>
+                                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+                                        Sign a gas-free message with your wallet to embed compact cryptographic &amp; on-chain ownership proof in the print QR code.
+                                    </p>
+                                    <button id="connectWalletBtn" class="btn btn-primary" style="width: 100%;">
+                                        🔗 Connect Wallet &amp; Sign Proof
+                                    </button>
+                                    <div id="ownershipProofStatus" class="hidden" style="margin-top: 0.75rem; padding: 0.85rem; background: rgba(16, 185, 129, 0.1); border-radius: 8px; border-left: 3px solid #10b981;">
+                                        <strong>✓ Ownership Proof Added!</strong><br>
+                                        <span id="proofDetails" style="font-size: 0.85rem; opacity: 0.9;"></span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                </div>
 
-                <div class="chat-input-container">
-                    <textarea
-                        id="chatInput"
-                        class="chat-input"
-                        placeholder="Describe how you want to customize your frame..."
-                        rows="2"
-                    ></textarea>
-                    <button id="sendChatBtn" class="btn btn-primary">
-                        <span id="sendBtnText">Send</span>
-                        <span id="sendBtnLoader" class="hidden">⏳</span>
-                    </button>
-                </div>
+                        <!-- Studio Tab 3: Print & Pricing -->
+                        <div id="studio-print-tab" class="studio-tab-content hidden">
+                            <div id="print-recommendations-section">
+                                <div class="pricing-estimate" id="pricingEstimate">
+                                    <h3>💰 Estimated Pricing</h3>
+                                    <p class="estimate-note">Based on your selected size: <strong id="priceSize"></strong></p>
+                                    <div class="price-grid" id="priceGrid"></div>
+                                </div>
 
-                <div class="quick-prompts">
-                    <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Quick style presets:</p>
-                    <div class="quick-prompt-buttons">
-                        <button class="quick-prompt-btn" data-prompt="Make it elegant and classic">Elegant &amp; Classic</button>
-                        <button class="quick-prompt-btn" data-prompt="Make it modern and minimalist">Modern &amp; Minimal</button>
-                        <button class="quick-prompt-btn" data-prompt="Make it bold and vibrant">Bold &amp; Vibrant</button>
-                        <button class="quick-prompt-btn" data-prompt="Vintage gallery style">Vintage Gallery</button>
-                    </div>
-                </div>
-            </section>
+                                <div class="print-sites">
+                                    <h3>🖨️ Recommended Print Sites</h3>
+                                    <p class="info-text">Upload your high-res PNG to these professional print services:</p>
 
-            <!-- Step 4: Print Size Selection -->
-            <section class="card hidden" id="size-selection-section">
-                <h2>4. Select Print Size</h2>
-                <div class="size-grid">
-                    <button class="size-btn" data-width="4" data-height="6">4" × 6"</button>
-                    <button class="size-btn" data-width="5" data-height="7">5" × 7"</button>
-                    <button class="size-btn" data-width="8" data-height="10">8" × 10"</button>
-                    <button class="size-btn" data-width="11" data-height="14">11" × 14"</button>
-                    <button class="size-btn" data-width="12" data-height="16">12" × 16"</button>
-                    <button class="size-btn active" data-width="16" data-height="20">16" × 20"</button>
-                    <button class="size-btn" data-width="18" data-height="24">18" × 24"</button>
-                    <button class="size-btn" data-width="24" data-height="36">24" × 36"</button>
-                    <button class="size-btn" data-width="30" data-height="40">30" × 40"</button>
-                    <button class="size-btn" data-width="40" data-height="20">40" × 20"</button>
-                    <button class="size-btn" data-width="20" data-height="40">20" × 40"</button>
-                </div>
-                <div id="selectedSize" class="selected-info">Selected: 16" × 20"</div>
-            </section>
+                                    <div class="site-card">
+                                        <div class="site-header">
+                                            <h4>🏆 Printful</h4>
+                                            <span class="badge">Best Overall</span>
+                                        </div>
+                                        <p class="site-desc">High-quality prints, worldwide shipping, excellent for custom framing</p>
+                                        <a href="https://www.printful.com/custom/wall-art" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Printful →</a>
+                                    </div>
 
-            <!-- Step 5: Frame Customization -->
-            <section class="card hidden" id="frame-customization-section">
-                <h2>5. Customize Frame</h2>
+                                    <div class="site-card">
+                                        <div class="site-header">
+                                            <h4>💎 Mpix</h4>
+                                            <span class="badge">Best Quality</span>
+                                        </div>
+                                        <p class="site-desc">Professional photo lab, museum-quality archival prints &amp; color accuracy</p>
+                                        <a href="https://www.mpix.com/products/prints" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Mpix →</a>
+                                    </div>
 
-                <div class="form-group">
-                    <label>Border Size</label>
-                    <div class="button-group">
-                        <button class="option-btn" data-border="0.5">Thin (0.5")</button>
-                        <button class="option-btn" data-border="1">Standard (1")</button>
-                        <button class="option-btn active" data-border="2">Medium (2")</button>
-                        <button class="option-btn" data-border="3">Thick (3")</button>
-                        <button class="option-btn" data-border="4">Extra Thick (4")</button>
-                    </div>
-                </div>
+                                    <div class="site-card">
+                                        <div class="site-header">
+                                            <h4>📦 Nations Photo Lab</h4>
+                                            <span class="badge">Best Value</span>
+                                        </div>
+                                        <p class="site-desc">Affordable professional prints with mounting options &amp; bulk discounts</p>
+                                        <a href="https://www.nationsphotolab.com" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Nations Photo Lab →</a>
+                                    </div>
 
-                <div class="form-group">
-                    <label>Frame Material</label>
-                    <div class="button-group">
-                        <button class="option-btn" data-material="wood-black">Black Wood</button>
-                        <button class="option-btn" data-material="wood-walnut">Walnut</button>
-                        <button class="option-btn" data-material="wood-oak">Oak</button>
-                        <button class="option-btn active" data-material="metal-gold">Gold Metal</button>
-                        <button class="option-btn" data-material="metal-silver">Silver Metal</button>
-                        <button class="option-btn" data-material="metal-bronze">Bronze Metal</button>
-                        <button class="option-btn" data-material="metal-black">Black Metal</button>
-                        <button class="option-btn" data-material="match-mat">Match Mat</button>
-                    </div>
-                </div>
+                                    <div class="site-card">
+                                        <div class="site-header">
+                                            <h4>🖼️ FrameItEasy</h4>
+                                            <span class="badge">Custom Framing</span>
+                                        </div>
+                                        <p class="site-desc">Custom frame builder with real-time preview and archival matting</p>
+                                        <a href="https://www.frameiteasy.com" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit FrameItEasy →</a>
+                                    </div>
+                                </div>
 
-                <div class="form-group">
-                    <label>Export Frame Finish</label>
-                    <div class="button-group">
-                        <button class="option-btn active" data-export-style="flat">Flat Print Border</button>
-                        <button class="option-btn" data-export-style="textured">Textured / Beveled</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>QR Code Position</label>
-                    <div class="button-group">
-                        <button class="option-btn" data-qr-position="bottom-right">Bottom Right</button>
-                        <button class="option-btn active" data-qr-position="bottom-center">Bottom Center</button>
-                        <button class="option-btn" data-qr-position="bottom-left">Bottom Left</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>QR Code Size</label>
-                    <div class="button-group">
-                        <button class="option-btn" data-qr-size="small">Small</button>
-                        <button class="option-btn active" data-qr-size="medium">Medium</button>
-                        <button class="option-btn" data-qr-size="large">Large</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>QR Code Border Color</label>
-                    <div class="button-group">
-                        <button class="option-btn active" data-qr-border-color="#ffd700">Gold</button>
-                        <button class="option-btn" data-qr-border-color="#c0c0c0">Silver</button>
-                        <button class="option-btn" data-qr-border-color="#000000">Black</button>
-                        <button class="option-btn" data-qr-border-color="#ffffff">White</button>
-                        <button class="option-btn" data-qr-border-color="#cd7f32">Bronze</button>
-                        <button class="option-btn" data-qr-border-color="#ff0000">Red</button>
-                        <button class="option-btn" data-qr-border-color="#0000ff">Blue</button>
-                        <button class="option-btn" data-qr-border-color="match-mat">Match Mat</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>QR Code Border Width</label>
-                    <div class="button-group">
-                        <button class="option-btn" data-qr-border-width="0.05">Thin</button>
-                        <button class="option-btn active" data-qr-border-width="0.1">Standard</button>
-                        <button class="option-btn" data-qr-border-width="0.15">Medium</button>
-                        <button class="option-btn" data-qr-border-width="0.2">Thick</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>Mat Board Color (Background Border)</label>
-                    <div class="button-group">
-                        <button class="option-btn active" data-mat-color="#ffffff">White</button>
-                        <button class="option-btn" data-mat-color="#f5f5dc">Cream</button>
-                        <button class="option-btn" data-mat-color="#000000">Black</button>
-                        <button class="option-btn" data-mat-color="#2c2c2c">Charcoal</button>
-                        <button class="option-btn" data-mat-color="#8b4513">Brown</button>
-                        <button class="option-btn" data-mat-color="#4169e1">Royal Blue</button>
-                        <button class="option-btn" data-mat-color="#dc143c">Crimson</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>Export Resolution</label>
-                    <div class="button-group">
-                        <button class="option-btn active" data-export-dpi="300">300 DPI (Print Quality)</button>
-                        <button class="option-btn" data-export-dpi="150">150 DPI (Faster / Mobile)</button>
-                    </div>
-                </div>
-
-                <!-- Ownership Proof -->
-                <div id="ownershipProofBlock" class="form-group" style="margin-top: 2rem; padding-top: 2rem; border-top: 2px solid rgba(139, 92, 246, 0.2);">
-                    <label style="display: flex; align-items: center; gap: 0.5rem;">
-                        <span>🔐 Ownership Proof (Optional)</span>
-                        <span class="badge" style="background: #10b981; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem;">100% Safe</span>
-                    </label>
-                    <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
-                        Prove you own this NFT by signing a message with your wallet. The QR code in both preview and print download will include compact cryptographic proof verifiable on-chain.
-                    </p>
-                    <div id="ownershipProofInfo" class="info-box" style="background: rgba(139, 92, 246, 0.1); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; border-left: 3px solid var(--primary-color);">
-                        <strong>✓ Safe to use:</strong><br>
-                        • No access to your funds<br>
-                        • No transaction authorization<br>
-                        • Verifies both your wallet signature and on-chain ownership
-                    </div>
-                    <button id="connectWalletBtn" class="btn btn-primary" style="width: 100%;">
-                        🔗 Connect Wallet &amp; Sign Proof
-                    </button>
-                    <div id="ownershipProofStatus" class="hidden" style="margin-top: 1rem; padding: 1rem; background: rgba(16, 185, 129, 0.1); border-radius: 8px; border-left: 3px solid #10b981;">
-                        <strong>✓ Ownership Proof Added!</strong><br>
-                        <span id="proofDetails" style="font-size: 0.875rem; opacity: 0.9;"></span>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Step 6: Preview & Download -->
-            <section class="card hidden" id="preview-section">
-                <h2>6. Preview &amp; Download</h2>
-                <div class="preview-container">
-                    <canvas id="previewCanvas"></canvas>
-                </div>
-                <p id="exportDimensionsInfo" class="info-text" style="margin-bottom: 1rem;"></p>
-                <div class="action-buttons">
-                    <button id="generateBtn" class="btn btn-primary">Refresh Preview</button>
-                    <button id="downloadBtn" class="btn btn-success hidden">Download High-Res Image</button>
-                    <button id="uploadIpfsBtn" class="btn btn-primary hidden" style="margin-top: 0.5rem;">📤 Upload to IPFS (Pinata)</button>
-                </div>
-                <div id="ipfsConfigPanel" class="api-config-panel hidden" style="margin-top: 1rem;">
-                    <div class="form-group">
-                        <label for="pinataJwt">Pinata JWT (Stored locally in your browser)</label>
-                        <input type="password" id="pinataJwt" class="input-field" placeholder="Paste your Pinata JWT from app.pinata.cloud">
-                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem;">
-                            Get a free JWT at <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color);">Pinata</a> (enable <code>pinFileToIPFS</code> scope only).
-                        </p>
-                    </div>
-                    <button id="confirmIpfsUploadBtn" class="btn btn-primary">Save JWT &amp; Upload High-Res PNG</button>
-                </div>
-                <div id="ipfsResult" class="ipfs-result hidden" style="margin-top: 1.5rem; padding: 1rem; background: rgba(139, 92, 246, 0.1); border-radius: 12px; border: 1px solid rgba(139, 92, 246, 0.2);">
-                    <h3 style="font-size: 1rem; margin-bottom: 0.5rem; color: var(--primary-color);">🎉 Uploaded to IPFS!</h3>
-                    <p style="font-size: 0.9rem; margin-bottom: 0.5rem; word-break: break-all;"><strong>IPFS URL:</strong> <a id="ipfsLink" href="#" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color);"></a></p>
-                    <button id="copyIpfsBtn" class="btn btn-primary" style="width: auto; padding: 0.5rem 1rem; font-size: 0.875rem;">📋 Copy Link</button>
-                </div>
-                <p class="info-text">The downloaded PNG matches your chosen print size and DPI</p>
-            </section>
-
-            <!-- Step 7: Print Recommendations -->
-            <section class="card hidden" id="print-recommendations-section">
-                <h2>7. Print &amp; Pricing Recommendations</h2>
-
-                <div class="pricing-estimate" id="pricingEstimate">
-                    <h3>💰 Estimated Pricing</h3>
-                    <p class="estimate-note">Based on your selected size: <strong id="priceSize"></strong></p>
-                    <div class="price-grid" id="priceGrid"></div>
-                </div>
-
-                <div class="print-sites">
-                    <h3>🖨️ Recommended Print Sites</h3>
-                    <p class="info-text">Upload your high-res image to these professional print services:</p>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>🏆 Printful</h4>
-                            <span class="badge">Best Overall</span>
+                                <div class="upload-tips">
+                                    <h3>📤 Upload Tips</h3>
+                                    <ul class="tips-list">
+                                        <li><strong>Format:</strong> Upload as PNG (sRGB) at 300 DPI for crisp QR code scanning.</li>
+                                        <li><strong>Paper:</strong> Lustre or Matte archival paper works best for digital/NFT artwork.</li>
+                                        <li><strong>Framing:</strong> Use "Flat Print Border" when ordering frameless prints or metal/canvas mounts.</li>
+                                    </ul>
+                                </div>
+                            </div>
                         </div>
-                        <p class="site-desc">High-quality prints, worldwide shipping, excellent for custom framing</p>
-                        <ul class="site-features">
-                            <li>✓ Premium paper options (Giclée, Canvas, Metal)</li>
-                            <li>✓ Professional framing services available</li>
-                            <li>✓ Ships in 2-5 business days</li>
-                        </ul>
-                        <a href="https://www.printful.com/custom/wall-art" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Printful →</a>
-                    </div>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>💎 Mpix</h4>
-                            <span class="badge">Best Quality</span>
-                        </div>
-                        <p class="site-desc">Professional photo lab, exceptional color accuracy and detail</p>
-                        <ul class="site-features">
-                            <li>✓ Museum-quality archival prints</li>
-                            <li>✓ Wide frame selection</li>
-                            <li>✓ Color-corrected by professionals</li>
-                        </ul>
-                        <a href="https://www.mpix.com/products/prints" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Mpix →</a>
-                    </div>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>📦 Nations Photo Lab</h4>
-                            <span class="badge">Best Value</span>
-                        </div>
-                        <p class="site-desc">Affordable professional prints with great framing options</p>
-                        <ul class="site-features">
-                            <li>✓ Budget-friendly pricing</li>
-                            <li>✓ Various mounting options</li>
-                            <li>✓ Bulk order discounts</li>
-                        </ul>
-                        <a href="https://www.nationsphotolab.com" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Nations Photo Lab →</a>
-                    </div>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>🎨 Canvaspop</h4>
-                            <span class="badge">Best for Canvas</span>
-                        </div>
-                        <p class="site-desc">Specializes in canvas prints and gallery wraps</p>
-                        <ul class="site-features">
-                            <li>✓ Museum-grade canvas</li>
-                            <li>✓ Hand-stretched and inspected</li>
-                            <li>✓ Lifetime guarantee</li>
-                        </ul>
-                        <a href="https://www.canvaspop.com" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Canvaspop →</a>
-                    </div>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>⚡ Shutterfly</h4>
-                            <span class="badge">Fast &amp; Easy</span>
-                        </div>
-                        <p class="site-desc">Quick turnaround, user-friendly, frequent sales</p>
-                        <ul class="site-features">
-                            <li>✓ Simple upload process</li>
-                            <li>✓ Regular promotions and discounts</li>
-                            <li>✓ Same-day pickup at stores</li>
-                        </ul>
-                        <a href="https://www.shutterfly.com/photo-prints" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit Shutterfly →</a>
-                    </div>
-
-                    <div class="site-card">
-                        <div class="site-header">
-                            <h4>🖼️ FrameItEasy</h4>
-                            <span class="badge">Custom Framing</span>
-                        </div>
-                        <p class="site-desc">Custom frame builder with thousands of combinations</p>
-                        <ul class="site-features">
-                            <li>✓ Build your own custom frame</li>
-                            <li>✓ Real-time preview</li>
-                            <li>✓ Professional matting options</li>
-                        </ul>
-                        <a href="https://www.frameiteasy.com" target="_blank" rel="noopener noreferrer" class="btn btn-small">Visit FrameItEasy →</a>
-                    </div>
+                    </section>
                 </div>
 
-                <div class="upload-tips">
-                    <h3>📤 Upload Tips</h3>
-                    <ul class="tips-list">
-                        <li><strong>File Format:</strong> Upload as PNG for best quality (your download is already optimized)</li>
-                        <li><strong>Resolution:</strong> 300 DPI is recommended for sharp professional printing</li>
-                        <li><strong>Color Profile:</strong> Most sites auto-convert, but sRGB works best</li>
-                        <li><strong>Paper Type:</strong> Lustre or Matte finish recommended for NFT art</li>
-                        <li><strong>Framing:</strong> Your QR code is already styled — choose a simple frame or go frameless</li>
-                    </ul>
+                <!-- Right Column: Sticky Live Preview & Export -->
+                <div class="studio-preview-col">
+                    <section class="card preview-sticky-card" id="preview-section">
+                        <div class="preview-header-row">
+                            <h2 style="margin-bottom: 0; border-bottom: none; padding-bottom: 0;">🖼️ Live Preview</h2>
+                            <div class="history-controls">
+                                <button id="undoBtn" class="btn-chip" disabled title="Undo last frame change">↩️ Undo</button>
+                                <button id="redoBtn" class="btn-chip" disabled title="Redo frame change">↪️ Redo</button>
+                            </div>
+                        </div>
+                        <div class="preview-container">
+                            <canvas id="previewCanvas"></canvas>
+                        </div>
+                        <p id="exportDimensionsInfo" class="info-text" style="margin-bottom: 0.75rem;"></p>
+                        <div class="action-buttons">
+                            <button id="downloadBtn" class="btn btn-success hidden">⬇️ Download High-Res PNG</button>
+                            <div class="secondary-action-row">
+                                <button id="generateBtn" class="btn btn-secondary">🔄 Refresh</button>
+                                <button id="uploadIpfsBtn" class="btn btn-secondary hidden">📤 IPFS (Pinata)</button>
+                            </div>
+                        </div>
+                        <div id="ipfsConfigPanel" class="api-config-panel hidden" style="margin-top: 1rem;">
+                            <div class="form-group">
+                                <label for="pinataJwt">Pinata JWT (Stored locally in your browser)</label>
+                                <input type="password" id="pinataJwt" class="input-field" placeholder="Paste your Pinata JWT from app.pinata.cloud">
+                                <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                    Get a free JWT at <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color);">Pinata</a> (enable <code>pinFileToIPFS</code> scope only).
+                                </p>
+                            </div>
+                            <button id="confirmIpfsUploadBtn" class="btn btn-primary">Save JWT &amp; Upload High-Res PNG</button>
+                        </div>
+                        <div id="ipfsResult" class="ipfs-result hidden" style="margin-top: 1rem; padding: 0.85rem; background: rgba(139, 92, 246, 0.1); border-radius: 12px; border: 1px solid rgba(139, 92, 246, 0.2);">
+                            <h3 style="font-size: 0.95rem; margin-bottom: 0.4rem; color: var(--primary-color);">🎉 Uploaded to IPFS!</h3>
+                            <p style="font-size: 0.85rem; margin-bottom: 0.5rem; word-break: break-all;"><strong>IPFS URL:</strong> <a id="ipfsLink" href="#" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color);"></a></p>
+                            <button id="copyIpfsBtn" class="btn btn-primary" style="width: auto; padding: 0.4rem 0.9rem; font-size: 0.825rem;">📋 Copy Link</button>
+                        </div>
+                    </section>
                 </div>
-            </section>
+            </div>
         </main>
 
         <footer>
@@ -545,8 +536,7 @@
                 • This app runs entirely in your browser — no data is sent to our servers<br>
                 • NFT data is fetched from public blockchain RPC nodes and public explorers<br>
                 • Optional AI / Pinata API keys are stored only in your browser's local storage<br>
-                • <strong>Warning:</strong> Never use production/high-limit API keys in browser apps; use restricted, low-limit keys only<br>
-                • Clear your browser data to remove stored API keys
+                • <strong>Warning:</strong> Never use production/high-limit API keys in browser apps; use restricted, low-limit keys only
             </div>
         </footer>
     </div>
@@ -604,13 +594,11 @@
 
     <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-    <!-- Coinbase / Base Wallet SDK — loaded as ESM to avoid CommonJS 'exports' error in browser -->
     <script type="module">
         import CoinbaseWalletSDK from 'https://esm.sh/@coinbase/wallet-sdk@3.9.3';
         window.CoinbaseWalletSDK = CoinbaseWalletSDK;
     </script>
-    <!-- WalletConnect Ethereum Provider v2 (any WalletConnect-compatible mobile wallet) -->
     <script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.13.4/dist/index.umd.js"></script>
-    <script src="app.js?v=26"></script>
+    <script src="app.js?v=27"></script>
 </body>
 </html>
