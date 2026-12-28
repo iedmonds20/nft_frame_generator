@@ -93,22 +93,239 @@ const MATERIAL_LABELS = {
 };
 
 const POPULAR_COLLECTIONS = [
-    { name: 'Bored Ape Yacht Club', contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D', network: 'ethereum', icon: '🐵', description: 'The iconic BAYC collection' },
-    { name: 'CryptoPunks', contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB', network: 'ethereum', icon: '👾', description: 'The original on-chain NFT collection' },
-    { name: 'Mutant Ape Yacht Club', contract: '0x60E4d786628Fea6478F785A6d7e704777c86a7c6', network: 'ethereum', icon: '🧬', description: 'BAYC mutant serum collection' },
-    { name: 'Azuki', contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544', network: 'ethereum', icon: '🎴', description: 'Anime-inspired avatar collection' },
-    { name: 'Azuki Elementals', contract: '0xB6a37b5d14D502c3Ab0Ae6f3a0E058BC9517786e', network: 'ethereum', icon: '⚡', description: 'Azuki Elementals collection' },
-    { name: 'Doodles', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', network: 'ethereum', icon: '✏️', description: 'Colorful hand-drawn characters' },
-    { name: 'Clone X', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', network: 'ethereum', icon: '🤖', description: 'RTFKT Studios avatar collection' },
-    { name: 'Moonbirds', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', network: 'ethereum', icon: '🦉', description: 'Proof Collective NFT' },
-    { name: 'Pudgy Penguins', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', network: 'ethereum', icon: '🐧', description: 'Adorable penguin collection' },
-    { name: 'World of Women', contract: '0xe785E82358879F061BC3dcAC6f0444462D4b5330', network: 'ethereum', icon: '👩', description: 'Diverse and powerful women' },
-    { name: 'Cool Cats', contract: '0x1A92f7381B9F03921564a437210bB9396471050C', network: 'ethereum', icon: '😺', description: 'Cool cat avatar collection' },
-    { name: 'VeeFriends', contract: '0xa3AEe8BcE55BEeA1951EF834B99f3Ac60d1ABeeB', network: 'ethereum', icon: '🦄', description: 'Gary Vee\'s NFT collection' },
-    { name: 'Meebits', contract: '0x7Bd29408f11D2bFC23c34f18275bBf23bB716Bc7', network: 'ethereum', icon: '🧊', description: '3D voxel characters by Larva Labs' },
-    { name: 'The Sandbox LAND', contract: '0x50f5474724e0Ee42D9a4e711ccFB275809Fd6d4a', network: 'ethereum', icon: '🏝️', description: 'Virtual real estate NFTs' },
-    { name: 'Art Blocks Curated', contract: '0xa7d8d9ef8D8Ce8992Df33D8b8CF4Aebabd5bD270', network: 'ethereum', icon: '🎨', description: 'Generative art collection' },
-    { name: 'Otherdeed for Otherside', contract: '0x34d85c9CDeB23FA97cb08333b511ac86E1C4E258', network: 'ethereum', icon: '🗺️', description: 'Yuga Labs metaverse land' }
+    {
+        name: 'Bored Ape Yacht Club',
+        contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D',
+        network: 'ethereum',
+        icon: '🐵',
+        description: 'The iconic BAYC collection',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '8817', badge: '⭐ Gold Fur' },
+            { id: '2087', badge: '⭐ Trippy Fur' },
+            { id: '3749', badge: '⭐ Captain' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '7537', badge: '⭐ Iconic' },
+            { id: '4580', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'CryptoPunks',
+        contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB',
+        network: 'ethereum',
+        icon: '👾',
+        description: 'The original on-chain NFT collection',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '5822', badge: '⭐ Alien' },
+            { id: '7523', badge: '⭐ Alien' },
+            { id: '3100', badge: '⭐ Alien' },
+            { id: '7804', badge: '⭐ Alien' },
+            { id: '4156', badge: '⭐ Ape' },
+            { id: '8857', badge: '⭐ Zombie' },
+            { id: '5217', badge: '⭐ Ape' },
+            { id: '2140', badge: '⭐ Ape' }
+        ]
+    },
+    {
+        name: 'Mutant Ape Yacht Club',
+        contract: '0x60E4d786628Fea6478F785A6d7e704777c86a7c6',
+        network: 'ethereum',
+        icon: '🧬',
+        description: 'BAYC mutant serum collection',
+        maxTokenId: 19999,
+        featuredTokens: [
+            { id: '30002', badge: '⭐ Mega' },
+            { id: '4849', badge: '⭐ Featured' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Azuki',
+        contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544',
+        network: 'ethereum',
+        icon: '🎴',
+        description: 'Anime-inspired avatar collection',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '9605', badge: '⭐ Spirit' },
+            { id: '40', badge: '⭐ Iconic' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '2152', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Azuki Elementals',
+        contract: '0xB6a37b5d14D502c3Ab0Ae6f3a0E058BC9517786e',
+        network: 'ethereum',
+        icon: '⚡',
+        description: 'Azuki Elementals collection',
+        maxTokenId: 19999,
+        featuredTokens: [
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' },
+            { id: '777', badge: '⭐ Featured' },
+            { id: '1337', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Doodles',
+        contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e',
+        network: 'ethereum',
+        icon: '✏️',
+        description: 'Colorful hand-drawn characters',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '6914', badge: '⭐ Gold Ape' },
+            { id: '2238', badge: '⭐ Alien' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Clone X',
+        contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B',
+        network: 'ethereum',
+        icon: '🤖',
+        description: 'RTFKT Studios avatar collection',
+        maxTokenId: 19999,
+        featuredTokens: [
+            { id: '4594', badge: '⭐ Murakami' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' },
+            { id: '888', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Moonbirds',
+        contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b',
+        network: 'ethereum',
+        icon: '🦉',
+        description: 'Proof Collective NFT',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '2642', badge: '⭐ Cosmic' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' },
+            { id: '777', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Pudgy Penguins',
+        contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8',
+        network: 'ethereum',
+        icon: '🐧',
+        description: 'Adorable penguin collection',
+        maxTokenId: 8887,
+        featuredTokens: [
+            { id: '6873', badge: '⭐ Left-Facing' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '888', badge: '⭐ Featured' },
+            { id: '3950', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'World of Women',
+        contract: '0xe785E82358879F061BC3dcAC6f0444462D4b5330',
+        network: 'ethereum',
+        icon: '👩',
+        description: 'Diverse and powerful women',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '5672', badge: '⭐ Iconic' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Cool Cats',
+        contract: '0x1A92f7381B9F03921564a437210bB9396471050C',
+        network: 'ethereum',
+        icon: '😺',
+        description: 'Cool cat avatar collection',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '1490', badge: '⭐ Iconic' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'VeeFriends',
+        contract: '0xa3AEe8BcE55BEeA1951EF834B99f3Ac60d1ABeeB',
+        network: 'ethereum',
+        icon: '🦄',
+        description: 'Gary Vee\'s NFT collection',
+        maxTokenId: 10254,
+        featuredTokens: [
+            { id: '1', badge: '⭐ #1' },
+            { id: '42', badge: '⭐ Featured' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Meebits',
+        contract: '0x7Bd29408f11D2bFC23c34f18275bBf23bB716Bc7',
+        network: 'ethereum',
+        icon: '🧊',
+        description: '3D voxel characters by Larva Labs',
+        maxTokenId: 19999,
+        featuredTokens: [
+            { id: '17522', badge: '⭐ Dissected' },
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'The Sandbox LAND',
+        contract: '0x50f5474724e0Ee42D9a4e711ccFB275809Fd6d4a',
+        network: 'ethereum',
+        icon: '🏝️',
+        description: 'Virtual real estate NFTs',
+        maxTokenId: 50000,
+        featuredTokens: [
+            { id: '1', badge: '⭐ Featured' },
+            { id: '100', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Art Blocks Curated',
+        contract: '0xa7d8d9ef8D8Ce8992Df33D8b8CF4Aebabd5bD270',
+        network: 'ethereum',
+        icon: '🎨',
+        description: 'Generative art collection',
+        maxTokenId: 78000999,
+        featuredTokens: [
+            { id: '78000313', badge: '⭐ Fidenza' },
+            { id: '78000000', badge: '⭐ Fidenza #0' },
+            { id: '13000109', badge: '⭐ Ringers' }
+        ]
+    },
+    {
+        name: 'Otherdeed for Otherside',
+        contract: '0x34d85c9CDeB23FA97cb08333b511ac86E1C4E258',
+        network: 'ethereum',
+        icon: '🗺️',
+        description: 'Yuga Labs metaverse land',
+        maxTokenId: 99999,
+        featuredTokens: [
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' },
+            { id: '1000', badge: '⭐ Featured' }
+        ]
+    }
+];
+
+const ICONIC_TOP_NFTS = [
+    { label: '🐵 BAYC #8817', contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D', tokenId: '8817', network: 'ethereum' },
+    { label: '👾 CryptoPunk #5822', contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB', tokenId: '5822', network: 'ethereum' },
+    { label: '🎴 Azuki #9605', contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544', tokenId: '9605', network: 'ethereum' },
+    { label: '🐧 Pudgy #6873', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', tokenId: '6873', network: 'ethereum' },
+    { label: '✏️ Doodle #6914', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', tokenId: '6914', network: 'ethereum' },
+    { label: '🦉 Moonbird #2642', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', tokenId: '2642', network: 'ethereum' },
+    { label: '🤖 Clone X #4594', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', tokenId: '4594', network: 'ethereum' },
+    { label: '🎨 Fidenza #313', contract: '0xa7d8d9ef8D8Ce8992Df33D8b8CF4Aebabd5bD270', tokenId: '78000313', network: 'ethereum' }
 ];
 
 const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -850,11 +1067,22 @@ function normalizeMediaUrl(url) {
         const path = trimmed.replace(/^ipfs:\/\/(ipfs\/)?/, '');
         return `${IPFS_GATEWAYS[0]}${path}`;
     }
+    // Rewrite public IPFS gateways that block cross-origin browser requests to our primary CORS-friendly gateway
+    const publicIpfsMatch = trimmed.match(/^https?:\/\/(?:dweb\.link|ipfs\.io|cloudflare-ipfs\.com)\/ipfs\/(.+)$/i);
+    if (publicIpfsMatch) {
+        return `${IPFS_GATEWAYS[0]}${publicIpfsMatch[1]}`;
+    }
     if (trimmed.startsWith('ar://')) {
         return `https://arweave.net/${trimmed.slice(5)}`;
     }
-    if (trimmed.startsWith('<svg')) {
-        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+    // Encode raw SVG strings and unencoded SVG data URIs (e.g. CryptoPunksData with raw '#' hex colors)
+    const rawSvgDataMatch = trimmed.match(/^data:image\/svg\+xml(?:;utf8|;charset=utf-8)?,(<svg[\s\S]*)$/i);
+    if (rawSvgDataMatch || trimmed.startsWith('<svg')) {
+        let svgMarkup = rawSvgDataMatch ? rawSvgDataMatch[1] : trimmed;
+        if (!/\bwidth\s*=/i.test(svgMarkup) && /\bviewBox\s*=/i.test(svgMarkup)) {
+            svgMarkup = svgMarkup.replace(/<svg\b/i, '<svg width="1024" height="1024"');
+        }
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
     }
     return trimmed;
 }
@@ -1268,12 +1496,79 @@ function displayWalletNFTs(nfts, network) {
     }
 }
 
-// ==================== POPULAR COLLECTIONS ====================
+// ==================== POPULAR COLLECTIONS & TOP NFT BROWSER ====================
+
+const collectionNftCache = new Map(); // key: `${network}:${contract.toLowerCase()}` -> { items, nextPageParams, cryptoPunkCursor }
+let selectedCollection = null;
+let activeCollectionLoadId = 0;
+
+const NFT_THUMB_PLACEHOLDER =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Crect fill='%23e5e7eb' width='150' height='150'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%236b7280' font-family='sans-serif' font-size='13'%3ENo Preview%3C/text%3E%3C/svg%3E";
+
+function attachFallbackImageSrc(imgEl, rawUrl) {
+    const normalized = normalizeMediaUrl(rawUrl || '');
+    if (!isSafeHttpOrDataImageUrl(normalized)) {
+        imgEl.src = NFT_THUMB_PLACEHOLDER;
+        return;
+    }
+
+    const candidates = [normalized];
+    const ipfsPath = extractIpfsPath(normalized);
+    if (ipfsPath) {
+        for (const gw of IPFS_GATEWAYS) {
+            const c = `${gw}${ipfsPath}`;
+            if (!candidates.includes(c)) candidates.push(c);
+        }
+    }
+    if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+        candidates.push(`https://wsrv.nl/?url=${encodeURIComponent(normalized)}&output=png`);
+    }
+    candidates.push(NFT_THUMB_PLACEHOLDER);
+
+    let idx = 0;
+    imgEl.onerror = () => {
+        idx += 1;
+        if (idx < candidates.length) {
+            imgEl.src = candidates[idx];
+        } else {
+            imgEl.onerror = null;
+        }
+    };
+    imgEl.src = candidates[0];
+}
+
+function selectAndLoadNFT(contract, tokenId, network = 'ethereum') {
+    const netEl = document.getElementById('network');
+    const contractEl = document.getElementById('contract');
+    const tokenEl = document.getElementById('tokenId');
+    if (netEl) netEl.value = network;
+    if (contractEl) contractEl.value = contract;
+    if (tokenEl) tokenEl.value = String(tokenId);
+    loadNFT();
+}
+
+function renderIconicTopNFTs() {
+    const strip = document.getElementById('iconicNftsStrip');
+    if (!strip) return;
+    strip.replaceChildren();
+
+    ICONIC_TOP_NFTS.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'iconic-nft-pill';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+            selectAndLoadNFT(item.contract, item.tokenId, item.network);
+        });
+        strip.appendChild(btn);
+    });
+}
 
 function initializeCollections() {
     if (collectionsInitialized) return;
     collectionsInitialized = true;
 
+    renderIconicTopNFTs();
     displayCollections(POPULAR_COLLECTIONS);
 
     document.getElementById('collectionSearch')?.addEventListener('input', (e) => {
@@ -1286,6 +1581,18 @@ function initializeCollections() {
     });
 
     document.getElementById('loadCollectionNftBtn')?.addEventListener('click', loadCollectionNFT);
+    document.getElementById('tokenIdSearch')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            loadCollectionNFT();
+        }
+    });
+    document.getElementById('randomCollectionNftBtn')?.addEventListener('click', loadRandomCollectionNFT);
+    document.getElementById('loadMoreCollectionNftsBtn')?.addEventListener('click', () => {
+        if (selectedCollection) {
+            loadCollectionTopNFTs(selectedCollection, { append: true });
+        }
+    });
 }
 
 function displayCollections(collections) {
@@ -1306,6 +1613,9 @@ function displayCollections(collections) {
     collections.forEach(collection => {
         const card = document.createElement('div');
         card.className = 'collection-card';
+        if (selectedCollection && selectedCollection.contract.toLowerCase() === collection.contract.toLowerCase()) {
+            card.classList.add('selected');
+        }
 
         const iconDiv = document.createElement('div');
         iconDiv.className = 'collection-icon';
@@ -1326,16 +1636,303 @@ function displayCollections(collections) {
         card.addEventListener('click', () => {
             document.querySelectorAll('.collection-card').forEach(c => c.classList.remove('selected'));
             card.classList.add('selected');
+            selectedCollection = collection;
 
             const section = document.getElementById('collectionNftsSection');
             section.classList.remove('hidden');
-            document.getElementById('collectionNftsTitle').textContent = `Enter Token ID for ${collection.name}`;
+            document.getElementById('collectionNftsTitle').textContent = `${collection.icon} ${collection.name} — Click any NFT to Frame`;
             section.dataset.contract = collection.contract;
             section.dataset.network = collection.network || 'ethereum';
+            const tokenInput = document.getElementById('tokenIdSearch');
+            if (tokenInput) tokenInput.value = '';
+
+            loadCollectionTopNFTs(collection, { append: false });
+            section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
 
         grid.appendChild(card);
     });
+}
+
+async function fetchBlockscoutCollectionPage(collection, nextPageParams = null) {
+    const netConfig = METADATA_STANDARDS[collection.network || 'ethereum'];
+    if (!netConfig?.blockscoutApi) return { items: [], nextPageParams: null };
+
+    const url = new URL(`${netConfig.blockscoutApi}/tokens/${encodeURIComponent(collection.contract)}/instances`);
+    if (nextPageParams && typeof nextPageParams === 'object') {
+        Object.entries(nextPageParams).forEach(([k, v]) => {
+            if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+        });
+    }
+
+    const resp = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+
+    const items = (Array.isArray(data.items) ? data.items : [])
+        .map(raw => {
+            const id = parseTokenIdToDecimal(raw.id);
+            const image = raw.image_url || raw.metadata?.image || raw.metadata?.image_url || '';
+            const name = raw.metadata?.name || `${collection.name} #${id}`;
+            return { id, name, image, badge: '' };
+        })
+        .filter(item => item.id && item.image);
+
+    return {
+        items,
+        nextPageParams: data.next_page_params || null
+    };
+}
+
+async function fetchFeaturedCollectionTokens(collection) {
+    const featured = Array.isArray(collection.featuredTokens) ? collection.featuredTokens : [];
+    if (featured.length === 0) return [];
+
+    const network = collection.network || 'ethereum';
+    const netConfig = METADATA_STANDARDS[network];
+
+    // Special fast on-chain SVG path for CryptoPunks
+    if (network === 'ethereum' && collection.contract.toLowerCase() === CRYPTOPUNKS_CONTRACT) {
+        const results = await Promise.allSettled(
+            featured.map(async (entry) => {
+                const meta = await fetchCryptoPunkMetadata(entry.id, netConfig.rpcUrls);
+                return { id: entry.id, name: meta.name, image: meta.image, badge: entry.badge || '⭐ Iconic' };
+            })
+        );
+        return results.filter(r => r.status === 'fulfilled' && r.value.image).map(r => r.value);
+    }
+
+    // Try Blockscout single-instance endpoint first (fast JSON, avoids rate-limiting RPCs), fall back to fetchNFTMetadata
+    const results = await Promise.allSettled(
+        featured.slice(0, 6).map(async (entry) => {
+            if (netConfig?.blockscoutApi) {
+                try {
+                    const resp = await fetch(
+                        `${netConfig.blockscoutApi}/tokens/${encodeURIComponent(collection.contract)}/instances/${encodeURIComponent(entry.id)}`,
+                        { headers: { Accept: 'application/json' } }
+                    );
+                    if (resp.ok) {
+                        const raw = await resp.json();
+                        const image = raw.image_url || raw.metadata?.image || raw.metadata?.image_url || '';
+                        if (image) {
+                            return {
+                                id: entry.id,
+                                name: raw.metadata?.name || `${collection.name} #${entry.id}`,
+                                image,
+                                badge: entry.badge || '⭐ Iconic'
+                            };
+                        }
+                    }
+                } catch (_) {
+                    // Fall through to direct RPC metadata fetch
+                }
+            }
+
+            const meta = await fetchNFTMetadata(collection.contract, entry.id, network);
+            return { id: entry.id, name: meta.name, image: meta.image, badge: entry.badge || '⭐ Iconic' };
+        })
+    );
+
+    return results.filter(r => r.status === 'fulfilled' && r.value.image).map(r => r.value);
+}
+
+function renderCollectionNFTCards(collection, items, { append = false } = {}) {
+    const grid = document.getElementById('collectionNftsGrid');
+    if (!grid) return;
+    if (!append) grid.replaceChildren();
+
+    if (!append && items.length === 0) {
+        const p = document.createElement('p');
+        p.style.gridColumn = '1 / -1';
+        p.style.textAlign = 'center';
+        p.style.color = '#666';
+        p.textContent = 'Could not load thumbnails automatically — enter a Token ID below or click Surprise Me.';
+        grid.appendChild(p);
+        return;
+    }
+
+    const network = collection.network || 'ethereum';
+
+    items.forEach(nft => {
+        const card = document.createElement('div');
+        card.className = 'nft-grid-item';
+        card.setAttribute('role', 'button');
+        card.tabIndex = 0;
+
+        if (nft.badge) {
+            const badge = document.createElement('span');
+            badge.className = 'nft-badge-tag';
+            badge.textContent = nft.badge;
+            card.appendChild(badge);
+        }
+
+        const img = document.createElement('img');
+        img.alt = nft.name || `#${nft.id}`;
+        img.loading = 'lazy';
+        attachFallbackImageSrc(img, nft.image);
+
+        const info = document.createElement('div');
+        info.className = 'nft-grid-item-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'nft-grid-item-name';
+        nameEl.textContent = nft.name || `${collection.name} #${nft.id}`;
+
+        const idEl = document.createElement('div');
+        idEl.className = 'nft-grid-item-id';
+        idEl.textContent = `#${nft.id}`;
+
+        info.appendChild(nameEl);
+        info.appendChild(idEl);
+        card.appendChild(img);
+        card.appendChild(info);
+
+        const handleSelect = () => {
+            grid.querySelectorAll('.nft-grid-item').forEach(i => i.classList.remove('selected'));
+            card.classList.add('selected');
+            selectAndLoadNFT(collection.contract, nft.id, network);
+        };
+
+        card.addEventListener('click', handleSelect);
+        card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleSelect();
+            }
+        });
+
+        grid.appendChild(card);
+    });
+}
+
+async function loadCollectionTopNFTs(collection, { append = false } = {}) {
+    const loadId = ++activeCollectionLoadId;
+    const cacheKey = `${collection.network || 'ethereum'}:${collection.contract.toLowerCase()}`;
+    const loadingEl = document.getElementById('collectionNftsLoading');
+    const loadMoreBtn = document.getElementById('loadMoreCollectionNftsBtn');
+    const grid = document.getElementById('collectionNftsGrid');
+
+    // Return cached items immediately on non-append re-selection
+    if (!append && collectionNftCache.has(cacheKey)) {
+        const cached = collectionNftCache.get(cacheKey);
+        loadingEl?.classList.add('hidden');
+        renderCollectionNFTCards(collection, cached.items, { append: false });
+        loadMoreBtn?.classList.toggle('hidden', !cached.hasMore);
+        return;
+    }
+
+    if (!append && grid) grid.replaceChildren();
+    if (loadingEl) {
+        loadingEl.textContent = append
+            ? `Loading more ${collection.name} NFTs…`
+            : `Loading top ${collection.name} NFTs…`;
+        loadingEl.classList.remove('hidden');
+    }
+    if (loadMoreBtn) {
+        loadMoreBtn.disabled = true;
+        if (!append) loadMoreBtn.classList.add('hidden');
+    }
+
+    try {
+        const network = collection.network || 'ethereum';
+        const isCryptoPunks = network === 'ethereum' && collection.contract.toLowerCase() === CRYPTOPUNKS_CONTRACT;
+        const existing = collectionNftCache.get(cacheKey) || { items: [], nextPageParams: null, cryptoPunkCursor: 1, hasMore: false };
+
+        let newItems = [];
+        let nextPageParams = existing.nextPageParams;
+        let cryptoPunkCursor = existing.cryptoPunkCursor;
+        let hasMore = false;
+
+        if (isCryptoPunks) {
+            if (!append) {
+                newItems = await fetchFeaturedCollectionTokens(collection);
+                cryptoPunkCursor = 1;
+            } else {
+                const netConfig = METADATA_STANDARDS.ethereum;
+                const batchIds = [];
+                while (batchIds.length < 8 && cryptoPunkCursor < 9999) {
+                    const idStr = String(cryptoPunkCursor++);
+                    if (!existing.items.some(it => it.id === idStr)) batchIds.push(idStr);
+                }
+                const results = await Promise.allSettled(
+                    batchIds.map(async (id) => {
+                        const meta = await fetchCryptoPunkMetadata(id, netConfig.rpcUrls);
+                        return { id, name: meta.name, image: meta.image, badge: '' };
+                    })
+                );
+                newItems = results.filter(r => r.status === 'fulfilled' && r.value.image).map(r => r.value);
+            }
+            hasMore = cryptoPunkCursor < 9999;
+        } else if (!append) {
+            // Fetch curated iconic tokens + live Blockscout collection page in parallel
+            const [featuredResult, liveResult] = await Promise.allSettled([
+                fetchFeaturedCollectionTokens(collection),
+                fetchBlockscoutCollectionPage(collection, null)
+            ]);
+
+            const featuredItems = featuredResult.status === 'fulfilled' ? featuredResult.value : [];
+            const liveItems = liveResult.status === 'fulfilled' ? liveResult.value.items : [];
+            nextPageParams = liveResult.status === 'fulfilled' ? liveResult.value.nextPageParams : null;
+
+            const seen = new Set();
+            const merged = [];
+            for (const item of [...featuredItems, ...liveItems]) {
+                if (!seen.has(item.id)) {
+                    seen.add(item.id);
+                    merged.push(item);
+                }
+            }
+            newItems = merged.slice(0, 24);
+            hasMore = Boolean(nextPageParams);
+        } else if (existing.nextPageParams) {
+            const page = await fetchBlockscoutCollectionPage(collection, existing.nextPageParams);
+            const seen = new Set(existing.items.map(it => it.id));
+            newItems = page.items.filter(it => !seen.has(it.id)).slice(0, 18);
+            nextPageParams = page.nextPageParams;
+            hasMore = Boolean(nextPageParams);
+        }
+
+        if (loadId !== activeCollectionLoadId) return; // User switched collections while loading
+
+        const combinedItems = append ? [...existing.items, ...newItems] : newItems;
+        collectionNftCache.set(cacheKey, { items: combinedItems, nextPageParams, cryptoPunkCursor, hasMore });
+
+        renderCollectionNFTCards(collection, newItems, { append });
+        loadMoreBtn?.classList.toggle('hidden', !hasMore);
+    } catch (err) {
+        if (loadId !== activeCollectionLoadId) return;
+        console.warn('Collection top NFTs load error:', err);
+        if (!append) renderCollectionNFTCards(collection, [], { append: false });
+    } finally {
+        if (loadId === activeCollectionLoadId) {
+            loadingEl?.classList.add('hidden');
+            if (loadMoreBtn) loadMoreBtn.disabled = false;
+        }
+    }
+}
+
+function loadRandomCollectionNFT() {
+    if (!selectedCollection) {
+        showError('Please select a collection first.');
+        return;
+    }
+    const network = selectedCollection.network || 'ethereum';
+    // For sparse collections (e.g. Art Blocks), pick from featured or cached tokens; otherwise pick a random ID
+    const cacheKey = `${network}:${selectedCollection.contract.toLowerCase()}`;
+    const cached = collectionNftCache.get(cacheKey);
+    const isSparse = selectedCollection.contract.toLowerCase() === '0xa7d8d9ef8d8ce8992df33d8b8cf4aebabd5bd270';
+
+    let tokenId;
+    if (isSparse && cached?.items?.length) {
+        tokenId = cached.items[Math.floor(Math.random() * cached.items.length)].id;
+    } else if (isSparse && selectedCollection.featuredTokens?.length) {
+        tokenId = selectedCollection.featuredTokens[Math.floor(Math.random() * selectedCollection.featuredTokens.length)].id;
+    } else {
+        const max = selectedCollection.maxTokenId || 9999;
+        tokenId = String(Math.floor(Math.random() * max) + 1);
+    }
+
+    selectAndLoadNFT(selectedCollection.contract, tokenId, network);
 }
 
 function loadCollectionNFT() {
@@ -1353,12 +1950,7 @@ function loadCollectionNFT() {
         return;
     }
 
-    document.getElementById('network').value = network;
-    document.getElementById('contract').value = contract;
-    document.getElementById('tokenId').value = tokenId;
-
-    switchTab('manual');
-    loadNFT();
+    selectAndLoadNFT(contract, tokenId, network);
 }
 
 // ==================== UNIFIED CANVAS RENDERING & EXPORT ====================

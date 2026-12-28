@@ -7,7 +7,7 @@
     <meta name="description" content="Create custom print-ready frames for your NFTs with AI artwork color matching and verifiable QR codes">
     <title>NFT Frame Studio</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%238b5cf6'/%3E%3Crect x='10' y='10' width='44' height='44' rx='4' fill='none' stroke='%23ffd700' stroke-width='6'/%3E%3Crect x='18' y='18' width='28' height='28' fill='%23ffffff'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="styles.css?v=27">
+    <link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
     <div class="container studio-container">
@@ -99,30 +99,50 @@
 
                 <!-- Popular Collections Tab -->
                 <div id="collections-tab" class="tab-content hidden">
+                    <div id="iconicNftsSection" class="iconic-nfts-section">
+                        <div class="iconic-section-header">
+                            <span class="iconic-section-title">🌟 1-Click Iconic Top NFTs</span>
+                            <span class="iconic-section-hint">Click any NFT to frame it immediately</span>
+                        </div>
+                        <div id="iconicNftsStrip" class="iconic-nfts-strip"></div>
+                    </div>
+
                     <div class="form-group">
-                        <label for="collectionSearch">Search Collections</label>
+                        <label for="collectionSearch">Browse Top Collections</label>
                         <input
                             type="text"
                             id="collectionSearch"
                             class="input-field"
-                            placeholder="Search by name (e.g., Bored Ape, CryptoPunks...)"
+                            placeholder="Search by name (e.g., Bored Ape, CryptoPunks, Pudgy Penguins...)"
                         >
                     </div>
 
                     <div id="collectionsGrid" class="collections-grid"></div>
 
-                    <div id="collectionNftsSection" class="hidden" style="margin-top: 1.5rem;">
-                        <h3 id="collectionNftsTitle" style="margin-bottom: 1rem;"></h3>
-                        <div class="form-group">
-                            <label for="tokenIdSearch">Enter Token ID</label>
-                            <input
-                                type="text"
-                                id="tokenIdSearch"
-                                class="input-field"
-                                placeholder="e.g., 1234"
-                            >
+                    <div id="collectionNftsSection" class="collection-browser-section hidden">
+                        <div class="collection-browser-header">
+                            <h3 id="collectionNftsTitle"></h3>
+                            <div class="collection-browser-actions">
+                                <button id="randomCollectionNftBtn" class="btn-chip" type="button">🎲 Surprise Me</button>
+                            </div>
                         </div>
-                        <button id="loadCollectionNftBtn" class="btn btn-primary">Load This NFT</button>
+
+                        <div id="collectionNftsLoading" class="collection-loading-msg hidden">Loading top NFTs from collection…</div>
+                        <div id="collectionNftsGrid" class="nft-grid"></div>
+
+                        <div class="collection-browser-footer">
+                            <button id="loadMoreCollectionNftsBtn" class="btn btn-secondary hidden" type="button">Load More NFTs</button>
+                            <div class="collection-jump-row">
+                                <label for="tokenIdSearch" class="sr-only">Or jump to a specific Token ID</label>
+                                <input
+                                    type="text"
+                                    id="tokenIdSearch"
+                                    class="input-field collection-jump-input"
+                                    placeholder="Or enter a specific Token ID (e.g., 1234)"
+                                >
+                                <button id="loadCollectionNftBtn" class="btn btn-primary collection-jump-btn" type="button">Load ID</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -599,6 +619,6 @@
         window.CoinbaseWalletSDK = CoinbaseWalletSDK;
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.13.4/dist/index.umd.js"></script>
-    <script src="app.js?v=27"></script>
+    <script src="app.js?v=28"></script>
 </body>
 </html>

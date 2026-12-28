@@ -105,11 +105,20 @@ function normalizeMediaUrl(url) {
   if (trimmed.startsWith('ipfs://')) {
     return `${IPFS_GATEWAYS[0]}${trimmed.replace(/^ipfs:\/\/(ipfs\/)?/, '')}`;
   }
+  const publicIpfsMatch = trimmed.match(/^https?:\/\/(?:dweb\.link|ipfs\.io|cloudflare-ipfs\.com)\/ipfs\/(.+)$/i);
+  if (publicIpfsMatch) {
+    return `${IPFS_GATEWAYS[0]}${publicIpfsMatch[1]}`;
+  }
   if (trimmed.startsWith('ar://')) {
     return `https://arweave.net/${trimmed.slice(5)}`;
   }
-  if (trimmed.startsWith('<svg')) {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+  const rawSvgDataMatch = trimmed.match(/^data:image\/svg\+xml(?:;utf8|;charset=utf-8)?,(<svg[\s\S]*)$/i);
+  if (rawSvgDataMatch || trimmed.startsWith('<svg')) {
+    let svgMarkup = rawSvgDataMatch ? rawSvgDataMatch[1] : trimmed;
+    if (!/\bwidth\s*=/i.test(svgMarkup) && /\bviewBox\s*=/i.test(svgMarkup)) {
+      svgMarkup = svgMarkup.replace(/<svg\b/i, '<svg width="1024" height="1024"');
+    }
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
   }
   return trimmed;
 }
