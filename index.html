@@ -7,13 +7,21 @@
     <meta name="description" content="Create custom print-ready frames for your NFTs with AI artwork color matching and verifiable QR codes">
     <title>NFT Frame Studio</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%238b5cf6'/%3E%3Crect x='10' y='10' width='44' height='44' rx='4' fill='none' stroke='%23ffd700' stroke-width='6'/%3E%3Crect x='18' y='18' width='28' height='28' fill='%23ffffff'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="styles.css?v=29">
+    <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
     <div class="container studio-container">
         <header>
             <h1>🖼️ NFT Frame Studio</h1>
             <p class="subtitle">Transform your NFTs into museum-ready framed prints with AI color matching &amp; verifiable QR proofs</p>
+            <div class="header-wallet-bar">
+                <button id="headerConnectWalletBtn" class="header-wallet-btn" type="button">🔗 Connect Wallet</button>
+                <div id="headerWalletConnected" class="header-wallet-pill hidden">
+                    <span id="headerWalletBadge" class="header-wallet-address"></span>
+                    <button id="headerBrowseWalletBtn" class="header-wallet-action" type="button" title="Browse NFTs in your connected wallet">🖼️ My NFTs</button>
+                    <button id="headerDisconnectWalletBtn" class="header-wallet-disconnect" type="button" aria-label="Disconnect wallet" title="Disconnect wallet">✕</button>
+                </div>
+            </div>
         </header>
 
         <main>
@@ -70,6 +78,11 @@
 
                 <!-- Wallet Browser Tab -->
                 <div id="wallet-tab" class="tab-content hidden">
+                    <div class="wallet-connect-banner">
+                        <button id="walletTabConnectBtn" class="btn btn-accent wallet-tab-connect-btn" type="button">🔗 Connect Wallet to Load Your NFTs</button>
+                        <span class="wallet-connect-divider">or enter any 0x address or ENS name (.eth)</span>
+                    </div>
+
                     <div class="form-row-grid">
                         <div class="form-group">
                             <label for="walletNetwork">Network</label>
@@ -82,13 +95,12 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label for="walletAddress">Wallet Address</label>
+                            <label for="walletAddress">Wallet Address or ENS</label>
                             <input
                                 type="text"
                                 id="walletAddress"
                                 class="input-field"
-                                placeholder="0x... (your wallet address)"
-                                pattern="0x[a-fA-F0-9]{40}"
+                                placeholder="0x... or vitalik.eth"
                             >
                         </div>
                     </div>
@@ -441,9 +453,14 @@
                                     <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
                                         Sign a gas-free message with your wallet to embed compact cryptographic &amp; on-chain ownership proof in the print QR code.
                                     </p>
-                                    <button id="connectWalletBtn" class="btn btn-primary" style="width: 100%;">
-                                        🔗 Connect Wallet &amp; Sign Proof
-                                    </button>
+                                    <div class="proof-actions-row">
+                                        <button id="connectWalletBtn" class="btn btn-primary" type="button">
+                                            🔗 Connect Wallet &amp; Sign Proof
+                                        </button>
+                                        <button id="switchWalletProofBtn" class="btn btn-secondary hidden" type="button">
+                                            🔄 Switch Wallet
+                                        </button>
+                                    </div>
                                     <div id="ownershipProofStatus" class="hidden" style="margin-top: 0.75rem; padding: 0.85rem; background: rgba(16, 185, 129, 0.1); border-radius: 8px; border-left: 3px solid #10b981;">
                                         <strong>✓ Ownership Proof Added!</strong><br>
                                         <span id="proofDetails" style="font-size: 0.85rem; opacity: 0.9;"></span>
@@ -570,52 +587,107 @@
 
     <!-- Wallet Picker Modal -->
     <div id="walletPickerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="walletPickerTitle" style="display:none;">
-        <div class="modal-dialog">
+        <div class="modal-dialog wallet-modal-dialog">
             <button id="closeWalletModalBtn" class="modal-close" aria-label="Close wallet picker">✕</button>
-            <h3 id="walletPickerTitle" style="margin:0 0 0.4rem; font-size:1.2rem;">Connect Wallet</h3>
-            <p style="margin:0 0 1.5rem; color:#666; font-size:0.875rem;">Choose how to connect and sign your ownership proof</p>
+            <h3 id="walletPickerTitle" style="margin:0 0 0.35rem; font-size:1.2rem;">Connect a Wallet</h3>
+            <p id="walletPickerSubtitle" style="margin:0 0 1.1rem; color:#666; font-size:0.85rem;">Connect to browse your NFTs or sign a gas-free ownership proof</p>
 
-            <button class="wallet-option-btn" data-wallet-option="browser">
-                <span style="font-size:1.8rem;">🦊</span>
-                <div>
-                    <div style="font-weight:600; font-size:0.95rem;">Browser Wallet</div>
-                    <div style="color:#666; font-size:0.8rem;">MetaMask, Brave Wallet, injected wallet</div>
-                </div>
-            </button>
-
-            <button class="wallet-option-btn" data-wallet-option="coinbase">
-                <span style="font-size:1.8rem;">🔵</span>
-                <div>
-                    <div style="font-weight:600; font-size:0.95rem;">Coinbase / Base Wallet</div>
-                    <div style="color:#666; font-size:0.8rem;">Scan QR with the Base or Coinbase Wallet app</div>
-                </div>
-            </button>
-
-            <button class="wallet-option-btn" data-wallet-option="walletconnect">
-                <span style="font-size:1.8rem;">🔗</span>
-                <div>
-                    <div style="font-weight:600; font-size:0.95rem;">WalletConnect</div>
-                    <div style="color:#666; font-size:0.8rem;">MetaMask Mobile, Rainbow, Trust &amp; more</div>
-                </div>
-            </button>
-
-            <div class="form-group" style="margin-top: 0.75rem; margin-bottom: 0.5rem;">
-                <label for="walletConnectProjectIdInput" style="font-size: 0.78rem; color: #6b7280;">WalletConnect Project ID (optional, from cloud.walletconnect.com)</label>
-                <input type="text" id="walletConnectProjectIdInput" class="input-field" style="padding: 0.5rem 0.75rem; font-size: 0.85rem;" placeholder="Paste WalletConnect Project ID">
+            <!-- EIP-6963 Auto-Detected Browser Wallets -->
+            <div id="detectedWalletsSection" class="wallet-section hidden">
+                <div class="wallet-section-label">Installed in This Browser</div>
+                <div id="detectedWalletsList" class="wallet-options-list"></div>
             </div>
 
-            <p style="margin:0.5rem 0 0; font-size:0.75rem; color:#9ca3af; text-align:center;">No funds or permissions are granted by signing</p>
+            <!-- Popular Multi-Wallet Connectors -->
+            <div class="wallet-section">
+                <div class="wallet-section-label">Popular Wallets &amp; Protocols</div>
+                <div class="wallet-options-list">
+                    <button class="wallet-option-btn" type="button" data-wallet-option="walletconnect">
+                        <span class="wallet-option-icon">🔗</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">WalletConnect <span class="wallet-pill wallet-pill-popular">300+ Wallets</span></div>
+                            <div class="wallet-option-sub">QR &amp; mobile deep links for MetaMask, Rainbow, Trust, Ledger, Safe</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="coinbase">
+                        <span class="wallet-option-icon">🔵</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">Coinbase / Base Wallet <span class="wallet-pill wallet-pill-instant">Instant</span></div>
+                            <div class="wallet-option-sub">Scan QR with Base / Coinbase app or use Smart Wallet</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="metamask">
+                        <span class="wallet-option-icon">🦊</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">MetaMask</div>
+                            <div class="wallet-option-sub">Browser extension or MetaMask Mobile</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="phantom">
+                        <span class="wallet-option-icon">👻</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">Phantom (Ethereum / Base / Polygon)</div>
+                            <div class="wallet-option-sub">Multi-chain Phantom EVM extension or mobile</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="rainbow">
+                        <span class="wallet-option-icon">🌈</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">Rainbow Wallet</div>
+                            <div class="wallet-option-sub">Browser extension or mobile via WalletConnect</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="trust">
+                        <span class="wallet-option-icon">🛡️</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">Trust Wallet</div>
+                            <div class="wallet-option-sub">Browser extension or mobile via WalletConnect</div>
+                        </div>
+                    </button>
+
+                    <button class="wallet-option-btn" type="button" data-wallet-option="browser">
+                        <span class="wallet-option-icon">🌐</span>
+                        <div class="wallet-option-copy">
+                            <div class="wallet-option-title">Other Browser Wallet</div>
+                            <div class="wallet-option-sub">Rabby, Brave Wallet, Zerion, OKX, Frame, or any injected EVM wallet</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <div id="wcProjectIdBox" class="wc-project-id-box">
+                <label for="walletConnectProjectIdInput" class="wc-project-label">
+                    WalletConnect / Reown Project ID
+                    <a href="https://cloud.reown.com/" target="_blank" rel="noopener noreferrer">Get free ID →</a>
+                </label>
+                <input type="text" id="walletConnectProjectIdInput" class="input-field" style="padding: 0.5rem 0.75rem; font-size: 0.85rem;" placeholder="Paste Project ID from cloud.reown.com (saved locally)">
+                <p id="wcProjectIdHint" class="wc-project-hint">Required once for WalletConnect QR / mobile deep-link pairing. Coinbase Wallet &amp; browser extensions work without an ID.</p>
+            </div>
+
+            <p style="margin:0.75rem 0 0; font-size:0.75rem; color:#9ca3af; text-align:center;">🔒 Read-only browse or gas-free signature — no funds or approvals are ever requested</p>
         </div>
     </div>
 
     <!-- WalletConnect QR Modal -->
     <div id="wcQrModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wcQrTitle" style="display:none; z-index:10000;">
-        <div class="modal-dialog" style="max-width:360px; text-align:center;">
+        <div class="modal-dialog" style="max-width:390px; text-align:center;">
             <button id="closeWcQrModalBtn" class="modal-close" aria-label="Close QR modal">✕</button>
-            <h3 style="margin:0 0 0.5rem; font-size:1.1rem;" id="wcQrTitle">Connect with WalletConnect</h3>
-            <p style="margin:0 0 1rem; color:#666; font-size:0.825rem;">Scan this QR code with your mobile wallet</p>
-            <div id="wcQrContainer" style="display:flex; justify-content:center; margin-bottom:1rem;"></div>
-            <p style="margin:0; font-size:0.75rem; color:#9ca3af;" id="wcQrStatus">Waiting for wallet to connect…</p>
+            <h3 style="margin:0 0 0.4rem; font-size:1.1rem;" id="wcQrTitle">Connect with WalletConnect</h3>
+            <p style="margin:0 0 0.9rem; color:#666; font-size:0.825rem;">Scan with any WalletConnect-compatible wallet or open directly on mobile</p>
+            <div id="wcQrContainer" style="display:flex; justify-content:center; margin-bottom:0.9rem;"></div>
+            <div class="wc-modal-actions">
+                <button id="copyWcUriBtn" class="btn-chip" type="button">📋 Copy Pairing URI</button>
+            </div>
+            <div id="wcDeepLinks" class="wc-deep-links hidden">
+                <div class="wc-deep-links-label">Or open mobile wallet directly:</div>
+                <div id="wcDeepLinksRow" class="wc-deep-links-row"></div>
+            </div>
+            <p style="margin:0.85rem 0 0; font-size:0.75rem; color:#9ca3af;" id="wcQrStatus">Waiting for wallet to connect…</p>
         </div>
     </div>
 
@@ -626,6 +698,6 @@
         window.CoinbaseWalletSDK = CoinbaseWalletSDK;
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.13.4/dist/index.umd.js"></script>
-    <script src="app.js?v=29"></script>
+    <script src="app.js?v=30"></script>
 </body>
 </html>

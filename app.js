@@ -742,12 +742,37 @@ function initializeEventListeners() {
     document.getElementById('confirmIpfsUploadBtn')?.addEventListener('click', savePinataAndUpload);
     document.getElementById('copyIpfsBtn')?.addEventListener('click', copyIPFSLink);
 
-    // Ownership Proof & Modals
+    // Multi-Wallet Header, Browse, Ownership Proof & Modals
+    initWalletDiscovery();
+    document.getElementById('headerConnectWalletBtn')?.addEventListener('click', () => openWalletPicker('connect'));
+    document.getElementById('headerBrowseWalletBtn')?.addEventListener('click', browseConnectedWalletNFTs);
+    document.getElementById('headerDisconnectWalletBtn')?.addEventListener('click', disconnectWalletSession);
+    document.getElementById('walletTabConnectBtn')?.addEventListener('click', () => {
+        if (connectedWallet?.address) {
+            browseConnectedWalletNFTs();
+        } else {
+            openWalletPicker('browse');
+        }
+    });
     document.getElementById('connectWalletBtn')?.addEventListener('click', connectWalletAndSign);
+    document.getElementById('switchWalletProofBtn')?.addEventListener('click', () => openWalletPicker('sign'));
     document.getElementById('closeWalletModalBtn')?.addEventListener('click', closeWalletModal);
     document.getElementById('closeWcQrModalBtn')?.addEventListener('click', closeWcQrModal);
+    document.getElementById('copyWcUriBtn')?.addEventListener('click', copyWcPairingUri);
     document.querySelectorAll('[data-wallet-option]').forEach(btn => {
         btn.addEventListener('click', (e) => walletPickerSelect(e.currentTarget.dataset.walletOption));
+    });
+    document.getElementById('walletPickerModal')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeWalletModal();
+    });
+    document.getElementById('wcQrModal')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeWcQrModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeWalletModal();
+            closeWcQrModal();
+        }
     });
 }
 
@@ -825,11 +850,19 @@ function resetOwnershipProof() {
     const statusDiv = document.getElementById('ownershipProofStatus');
     const detailsSpan = document.getElementById('proofDetails');
     const btn = document.getElementById('connectWalletBtn');
+    const switchBtn = document.getElementById('switchWalletProofBtn');
     if (statusDiv) statusDiv.classList.add('hidden');
     if (detailsSpan) detailsSpan.textContent = '';
     if (btn) {
-        btn.textContent = '🔗 Connect Wallet & Sign Proof';
+        if (connectedWallet?.address) {
+            btn.textContent = `✍️ Sign Proof with ${shortenAddress(connectedWallet.address)}`;
+        } else {
+            btn.textContent = '🔗 Connect Wallet & Sign Proof';
+        }
         btn.disabled = false;
+    }
+    if (switchBtn) {
+        switchBtn.classList.toggle('hidden', !connectedWallet?.address);
     }
 }
 
@@ -1472,16 +1505,28 @@ function displayNFT(metadata) {
 
 // ==================== WALLET BROWSER (BLOCKSCOUT PUBLIC API) ====================
 
+async function resolveEnsAddress(ensName) {
+    if (typeof ethers === 'undefined') return null;
+    for (const rpcUrl of METADATA_STANDARDS.ethereum.rpcUrls) {
+        try {
+            const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
+            const resolved = await provider.resolveName(ensName);
+            if (resolved && /^0x[a-fA-F0-9]{40}$/.test(resolved)) {
+                return resolved;
+            }
+        } catch (_) {
+            // Try next Ethereum RPC
+        }
+    }
+    return null;
+}
+
 async function loadWalletNFTs() {
-    const walletAddress = document.getElementById('walletAddress').value.trim();
+    const rawInput = document.getElementById('walletAddress').value.trim();
     const network = document.getElementById('walletNetwork')?.value || 'ethereum';
 
-    if (!walletAddress) {
-        showError('Please enter a wallet address.');
-        return;
-    }
-    if (!/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
-        showError('Invalid wallet address format.');
+    if (!rawInput) {
+        showError('Please connect a wallet or enter a wallet address / ENS name.');
         return;
     }
 
@@ -1491,10 +1536,26 @@ async function loadWalletNFTs() {
         return;
     }
 
+    const isHexAddress = /^0x[a-fA-F0-9]{40}$/.test(rawInput);
+    const isEnsName = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/i.test(rawInput);
+    if (!isHexAddress && !isEnsName) {
+        showError('Enter a valid 0x wallet address or .eth ENS name (e.g., vitalik.eth).');
+        return;
+    }
+
     showLoading(true);
     hideError();
 
     try {
+        let walletAddress = rawInput;
+        if (isEnsName) {
+            const resolved = await resolveEnsAddress(rawInput);
+            if (!resolved) {
+                throw new Error(`Could not resolve ENS name "${rawInput}".`);
+            }
+            walletAddress = resolved;
+        }
+
         const apiUrl = `${netConfig.blockscoutApi}/addresses/${encodeURIComponent(walletAddress)}/nft?type=ERC-721,ERC-1155`;
         const response = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
         if (!response.ok) throw new Error(`Explorer API returned HTTP ${response.status}`);
@@ -1502,7 +1563,7 @@ async function loadWalletNFTs() {
         const data = await response.json();
         const items = Array.isArray(data.items) ? data.items : [];
         if (items.length === 0) {
-            showError(`No NFTs found in this wallet on ${netConfig.name}.`);
+            showError(`No NFTs found in ${isEnsName ? rawInput : shortenAddress(walletAddress)} on ${netConfig.name}.`);
             showLoading(false);
             return;
         }
@@ -3274,7 +3335,153 @@ async function applyFrameChanges(changes) {
     return diffChips;
 }
 
-// ==================== OWNERSHIP PROOF ====================
+// ==================== MULTI-WALLET CONNECTION & OWNERSHIP PROOF ====================
+
+const detectedEip6963Wallets = new Map();
+let connectedWallet = null; // { address, provider, name, icon, chainId, type }
+let walletModalIntent = 'connect'; // 'connect' | 'browse' | 'sign'
+let currentWcUri = '';
+let pendingWcProvider = null;
+
+const CHAIN_ID_TO_NETWORK = {
+    1: 'ethereum',
+    137: 'polygon',
+    8453: 'base',
+    42161: 'arbitrum',
+    10: 'optimism'
+};
+
+function shortenAddress(address) {
+    if (!address || address.length < 10) return address || '';
+    return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+function initWalletDiscovery() {
+    window.addEventListener('eip6963:announceProvider', (event) => {
+        const detail = event?.detail;
+        if (!detail?.info || !detail?.provider) return;
+        const key = detail.info.rdns || detail.info.uuid || detail.info.name;
+        if (!detectedEip6963Wallets.has(key)) {
+            detectedEip6963Wallets.set(key, detail);
+            renderDetectedWallets();
+        }
+    });
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+}
+
+function renderDetectedWallets() {
+    const section = document.getElementById('detectedWalletsSection');
+    const list = document.getElementById('detectedWalletsList');
+    if (!section || !list) return;
+
+    list.replaceChildren();
+    if (detectedEip6963Wallets.size === 0) {
+        section.classList.add('hidden');
+        return;
+    }
+
+    section.classList.remove('hidden');
+    detectedEip6963Wallets.forEach((detail, key) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wallet-option-btn';
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'wallet-option-icon';
+        if (detail.info.icon && (detail.info.icon.startsWith('data:image/') || detail.info.icon.startsWith('https://'))) {
+            const img = document.createElement('img');
+            img.src = detail.info.icon;
+            img.alt = detail.info.name;
+            iconWrap.appendChild(img);
+        } else {
+            iconWrap.textContent = '🦊';
+        }
+
+        const copy = document.createElement('div');
+        copy.className = 'wallet-option-copy';
+
+        const title = document.createElement('div');
+        title.className = 'wallet-option-title';
+        title.textContent = detail.info.name || 'Browser Wallet';
+
+        const pill = document.createElement('span');
+        pill.className = 'wallet-pill wallet-pill-detected';
+        pill.textContent = 'Detected';
+        title.appendChild(pill);
+
+        const sub = document.createElement('div');
+        sub.className = 'wallet-option-sub';
+        sub.textContent = 'Ready in this browser — 1-click connect';
+
+        copy.appendChild(title);
+        copy.appendChild(sub);
+        btn.appendChild(iconWrap);
+        btn.appendChild(copy);
+
+        btn.addEventListener('click', () => walletPickerSelect('eip6963', key));
+        list.appendChild(btn);
+    });
+}
+
+function updateWalletSessionUI() {
+    const connectBtn = document.getElementById('headerConnectWalletBtn');
+    const pill = document.getElementById('headerWalletConnected');
+    const badge = document.getElementById('headerWalletBadge');
+    const tabConnectBtn = document.getElementById('walletTabConnectBtn');
+    const proofBtn = document.getElementById('connectWalletBtn');
+    const switchBtn = document.getElementById('switchWalletProofBtn');
+
+    if (connectedWallet?.address) {
+        const shortAddr = shortenAddress(connectedWallet.address);
+        connectBtn?.classList.add('hidden');
+        pill?.classList.remove('hidden');
+        if (badge) {
+            badge.textContent = `${connectedWallet.icon || '🔗'} ${shortAddr}`;
+            badge.title = `${connectedWallet.name || 'Wallet'}: ${connectedWallet.address}`;
+        }
+        if (tabConnectBtn) {
+            tabConnectBtn.textContent = `🖼️ Load NFTs from Connected Wallet (${shortAddr})`;
+        }
+        if (proofBtn && !state.ownershipProof) {
+            proofBtn.textContent = `✍️ Sign Proof with ${shortAddr}`;
+        }
+        switchBtn?.classList.remove('hidden');
+    } else {
+        connectBtn?.classList.remove('hidden');
+        pill?.classList.add('hidden');
+        if (tabConnectBtn) {
+            tabConnectBtn.textContent = '🔗 Connect Wallet to Load Your NFTs';
+        }
+        if (proofBtn && !state.ownershipProof) {
+            proofBtn.textContent = '🔗 Connect Wallet & Sign Proof';
+        }
+        switchBtn?.classList.add('hidden');
+    }
+}
+
+function browseConnectedWalletNFTs() {
+    if (!connectedWallet?.address) {
+        openWalletPicker('browse');
+        return;
+    }
+    switchTab('wallet');
+    const addrEl = document.getElementById('walletAddress');
+    const netEl = document.getElementById('walletNetwork');
+    if (addrEl) addrEl.value = connectedWallet.address;
+    if (netEl && connectedWallet.chainId && CHAIN_ID_TO_NETWORK[connectedWallet.chainId]) {
+        netEl.value = CHAIN_ID_TO_NETWORK[connectedWallet.chainId];
+    }
+    document.getElementById('nft-input-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    loadWalletNFTs();
+}
+
+function disconnectWalletSession() {
+    if (connectedWallet?.provider && typeof connectedWallet.provider.disconnect === 'function') {
+        try { connectedWallet.provider.disconnect(); } catch (_) {}
+    }
+    connectedWallet = null;
+    updateWalletSessionUI();
+}
 
 function buildCanonicalProofMessage({ network, contract, tokenId, timestamp }) {
     return [
@@ -3286,19 +3493,36 @@ function buildCanonicalProofMessage({ network, contract, tokenId, timestamp }) {
     ].join('\n');
 }
 
-function connectWalletAndSign() {
-    if (!state.nftData || state.nftData.isCustomImage) {
-        showError('Please load an on-chain NFT first before signing ownership proof.');
-        return;
+function openWalletPicker(intent = 'connect') {
+    walletModalIntent = intent;
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    renderDetectedWallets();
+
+    const modal = document.getElementById('walletPickerModal');
+    const titleEl = document.getElementById('walletPickerTitle');
+    const subtitleEl = document.getElementById('walletPickerSubtitle');
+    const wcInput = document.getElementById('walletConnectProjectIdInput');
+    const wcBox = document.getElementById('wcProjectIdBox');
+    const wcHint = document.getElementById('wcProjectIdHint');
+
+    if (titleEl) {
+        titleEl.textContent = intent === 'sign' ? 'Connect Wallet to Sign Proof' : 'Connect a Wallet';
     }
-    showWalletModal();
+    if (subtitleEl) {
+        subtitleEl.textContent = intent === 'sign'
+            ? 'Choose your wallet to sign a gas-free ownership proof for this NFT'
+            : 'Connect with WalletConnect, Coinbase, MetaMask, Phantom, Rainbow, Trust & more';
+    }
+    if (wcInput) wcInput.value = localStorage.getItem('wc_project_id') || '';
+    wcBox?.classList.remove('needs-attention');
+    if (wcHint) {
+        wcHint.textContent = 'Required once for WalletConnect QR / mobile deep-link pairing. Coinbase Wallet & browser extensions work without an ID.';
+    }
+    if (modal) modal.style.display = 'flex';
 }
 
 function showWalletModal() {
-    const modal = document.getElementById('walletPickerModal');
-    const wcInput = document.getElementById('walletConnectProjectIdInput');
-    if (wcInput) wcInput.value = localStorage.getItem('wc_project_id') || '';
-    if (modal) modal.style.display = 'flex';
+    openWalletPicker('sign');
 }
 
 function closeWalletModal() {
@@ -3306,76 +3530,325 @@ function closeWalletModal() {
     if (modal) modal.style.display = 'none';
 }
 
-function closeWcQrModal() {
+function hideWcQrModal() {
     const modal = document.getElementById('wcQrModal');
     if (modal) modal.style.display = 'none';
-    if (window._wcProvider) {
-        try { window._wcProvider.disconnect(); } catch (_) {}
-        window._wcProvider = null;
+}
+
+function closeWcQrModal() {
+    hideWcQrModal();
+    if (pendingWcProvider) {
+        try { pendingWcProvider.disconnect(); } catch (_) {}
+        pendingWcProvider = null;
     }
 }
 
-async function walletPickerSelect(option) {
+async function copyWcPairingUri() {
+    if (!currentWcUri) return;
+    const btn = document.getElementById('copyWcUriBtn');
+    try {
+        await navigator.clipboard.writeText(currentWcUri);
+        if (btn) {
+            btn.textContent = '✓ Pairing URI Copied!';
+            setTimeout(() => { btn.textContent = '📋 Copy Pairing URI'; }, 2000);
+        }
+    } catch (_) {
+        showError('Could not copy pairing URI automatically.');
+    }
+}
+
+async function connectWalletAndSign() {
+    if (!state.nftData || state.nftData.isCustomImage) {
+        showError('Please load an on-chain NFT first before signing ownership proof.');
+        return;
+    }
+
+    if (connectedWallet?.provider && connectedWallet?.address) {
+        const btn = document.getElementById('connectWalletBtn');
+        const originalText = btn ? btn.textContent : '';
+        if (btn) btn.disabled = true;
+        try {
+            await doSignMessage(connectedWallet.provider, connectedWallet.address, btn);
+        } catch (error) {
+            console.error('Wallet signing error:', error);
+            if (error.code === 4001 || error.message?.includes('User rejected')) {
+                showError('Signature rejected. Please approve the signature request in your wallet.');
+            } else {
+                showError('Failed to sign with connected wallet: ' + error.message);
+            }
+            if (btn) {
+                btn.textContent = originalText;
+                btn.disabled = false;
+            }
+        }
+        return;
+    }
+
+    openWalletPicker('sign');
+}
+
+function findEip6963Provider(matchFn) {
+    for (const detail of detectedEip6963Wallets.values()) {
+        if (matchFn(detail.info, detail.provider)) return detail;
+    }
+    return null;
+}
+
+function findInjectedProvider(flagName) {
+    if (!window.ethereum) return null;
+    if (Array.isArray(window.ethereum.providers)) {
+        const match = window.ethereum.providers.find((p) => p && p[flagName]);
+        if (match) return match;
+    }
+    return window.ethereum[flagName] ? window.ethereum : null;
+}
+
+function highlightWcProjectIdInput(walletLabel = 'WalletConnect') {
+    const wcBox = document.getElementById('wcProjectIdBox');
+    const wcInput = document.getElementById('walletConnectProjectIdInput');
+    const wcHint = document.getElementById('wcProjectIdHint');
+    wcBox?.classList.add('needs-attention');
+    if (wcHint) {
+        wcHint.textContent = `${walletLabel} uses WalletConnect v2 — paste a free Project ID from cloud.reown.com above, then click ${walletLabel} again (or use Coinbase Wallet / an installed browser extension with zero setup).`;
+    }
+    wcInput?.focus();
+    wcBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function getActiveChainId(provider) {
+    try {
+        const raw = await provider.request({ method: 'eth_chainId' });
+        return typeof raw === 'number' ? raw : parseInt(raw, 16);
+    } catch (_) {
+        return null;
+    }
+}
+
+function setConnectedWalletSession(session) {
+    connectedWallet = session;
+    const prov = session.provider;
+    if (prov && typeof prov.on === 'function' && !prov._nftFrameListenersBound) {
+        prov._nftFrameListenersBound = true;
+        prov.on('accountsChanged', (accounts) => {
+            if (!accounts || accounts.length === 0) {
+                connectedWallet = null;
+            } else if (connectedWallet && connectedWallet.provider === prov) {
+                connectedWallet.address = accounts[0];
+            }
+            updateWalletSessionUI();
+        });
+        prov.on('chainChanged', (chainHex) => {
+            if (connectedWallet && connectedWallet.provider === prov) {
+                connectedWallet.chainId = typeof chainHex === 'number' ? chainHex : parseInt(chainHex, 16);
+            }
+        });
+        prov.on('disconnect', () => {
+            if (connectedWallet && connectedWallet.provider === prov) {
+                connectedWallet = null;
+                updateWalletSessionUI();
+            }
+        });
+    }
+    updateWalletSessionUI();
+}
+
+async function walletPickerSelect(option, eip6963Key = null) {
     const wcInput = document.getElementById('walletConnectProjectIdInput');
     if (wcInput && wcInput.value.trim()) {
         localStorage.setItem('wc_project_id', wcInput.value.trim());
     }
 
+    // Check inline before closing modal if WalletConnect is needed and no Project ID is configured
+    const needsWcFallback = (opt) => {
+        if (opt === 'walletconnect') return true;
+        if (opt === 'rainbow') return !findEip6963Provider((i) => /rainbow/i.test(i.name || i.rdns || '')) && !findInjectedProvider('isRainbow');
+        if (opt === 'trust') return !findEip6963Provider((i) => /trust/i.test(i.name || i.rdns || '')) && !window.trustwallet && !findInjectedProvider('isTrust');
+        return false;
+    };
+
+    if (needsWcFallback(option) && !(localStorage.getItem('wc_project_id') || '').trim()) {
+        const names = { walletconnect: 'WalletConnect', rainbow: 'Rainbow Mobile', trust: 'Trust Wallet Mobile' };
+        highlightWcProjectIdInput(names[option] || 'WalletConnect');
+        return;
+    }
+
     closeWalletModal();
-    const btn = document.getElementById('connectWalletBtn');
-    const originalText = btn.textContent;
-    btn.disabled = true;
+    hideError();
+
+    const activeBtn = walletModalIntent === 'sign'
+        ? document.getElementById('connectWalletBtn')
+        : (walletModalIntent === 'browse' ? document.getElementById('walletTabConnectBtn') : document.getElementById('headerConnectWalletBtn'));
+    const originalText = activeBtn ? activeBtn.textContent : '';
+    if (activeBtn) activeBtn.disabled = true;
 
     try {
+        let session;
         switch (option) {
-            case 'browser':
-                await connectWithBrowserWallet(btn, originalText);
+            case 'eip6963':
+                session = await connectWithEip6963Wallet(eip6963Key, activeBtn);
+                break;
+            case 'metamask':
+                session = await connectWithMetaMask(activeBtn);
+                break;
+            case 'phantom':
+                session = await connectWithPhantom(activeBtn);
+                break;
+            case 'rainbow':
+                session = await connectWithRainbow(activeBtn);
+                break;
+            case 'trust':
+                session = await connectWithTrustWallet(activeBtn);
                 break;
             case 'coinbase':
-                await connectWithCoinbaseWallet(btn, originalText);
+                session = await connectWithCoinbaseWallet(activeBtn);
                 break;
             case 'walletconnect':
-                await connectWithWalletConnect(btn, originalText);
+                session = await connectWithWalletConnect(activeBtn, 'Connect with WalletConnect');
                 break;
+            case 'browser':
+            default:
+                session = await connectWithBrowserWallet(activeBtn);
+                break;
+        }
+
+        if (!session?.address) throw new Error('No wallet account was returned.');
+
+        setConnectedWalletSession(session);
+
+        if (walletModalIntent === 'sign') {
+            await doSignMessage(session.provider, session.address, activeBtn);
+        } else {
+            if (activeBtn) activeBtn.disabled = false;
+            updateWalletSessionUI();
+            browseConnectedWalletNFTs();
         }
     } catch (error) {
         console.error('Wallet connection error:', error);
         if (error.code === 4001 || error.message?.includes('User rejected')) {
-            showError('Signature rejected. Please approve the signature request in your wallet.');
+            showError('Request rejected in wallet. Please approve to continue.');
         } else {
-            showError('Failed to connect wallet: ' + error.message);
+            showError('Wallet connection failed: ' + error.message);
         }
-        btn.textContent = originalText;
-        btn.disabled = false;
+        if (activeBtn) {
+            activeBtn.textContent = originalText;
+            activeBtn.disabled = false;
+        }
+        updateWalletSessionUI();
     }
 }
 
-async function connectWithBrowserWallet(btn, originalText) {
+async function connectWithEip6963Wallet(key, btn) {
+    const detail = detectedEip6963Wallets.get(key);
+    if (!detail) throw new Error('Selected browser wallet is no longer available.');
+    if (btn) btn.textContent = `⏳ Connecting ${detail.info.name}…`;
+    const accounts = await detail.provider.request({ method: 'eth_requestAccounts' });
+    const chainId = await getActiveChainId(detail.provider);
+    return {
+        address: accounts[0],
+        provider: detail.provider,
+        name: detail.info.name || 'Browser Wallet',
+        icon: '🦊',
+        chainId,
+        type: 'eip6963'
+    };
+}
+
+async function connectWithMetaMask(btn) {
+    const eip = findEip6963Provider((i) => i.rdns === 'io.metamask' || /metamask/i.test(i.name || ''));
+    const provider = eip?.provider || findInjectedProvider('isMetaMask');
+    if (provider) {
+        if (btn) btn.textContent = '⏳ Connecting MetaMask…';
+        const accounts = await provider.request({ method: 'eth_requestAccounts' });
+        const chainId = await getActiveChainId(provider);
+        return { address: accounts[0], provider, name: 'MetaMask', icon: '🦊', chainId, type: 'metamask' };
+    }
+    if ((localStorage.getItem('wc_project_id') || '').trim()) {
+        return await connectWithWalletConnect(btn, 'Connect MetaMask Mobile');
+    }
+    if (isMobileDevice) {
+        window.location.href = `https://metamask.app.link/dapp/${window.location.host}${window.location.pathname}`;
+        throw new Error('Opening MetaMask Mobile…');
+    }
+    throw new Error('MetaMask extension not detected. Install MetaMask or use WalletConnect / Coinbase Wallet.');
+}
+
+async function connectWithPhantom(btn) {
+    const eip = findEip6963Provider((i) => i.rdns === 'app.phantom' || /phantom/i.test(i.name || ''));
+    const provider = eip?.provider || window.phantom?.ethereum || findInjectedProvider('isPhantom');
+    if (!provider) {
+        if ((localStorage.getItem('wc_project_id') || '').trim()) {
+            return await connectWithWalletConnect(btn, 'Connect Phantom');
+        }
+        throw new Error('Phantom EVM wallet not detected. Install the Phantom browser extension (with Ethereum/Base/Polygon enabled) or use WalletConnect.');
+    }
+    if (btn) btn.textContent = '⏳ Connecting Phantom…';
+    const accounts = await provider.request({ method: 'eth_requestAccounts' });
+    const chainId = await getActiveChainId(provider);
+    return { address: accounts[0], provider, name: 'Phantom', icon: '👻', chainId, type: 'phantom' };
+}
+
+async function connectWithRainbow(btn) {
+    const eip = findEip6963Provider((i) => /rainbow/i.test(i.rdns || i.name || ''));
+    const provider = eip?.provider || findInjectedProvider('isRainbow');
+    if (provider) {
+        if (btn) btn.textContent = '⏳ Connecting Rainbow…';
+        const accounts = await provider.request({ method: 'eth_requestAccounts' });
+        const chainId = await getActiveChainId(provider);
+        return { address: accounts[0], provider, name: 'Rainbow', icon: '🌈', chainId, type: 'rainbow' };
+    }
+    return await connectWithWalletConnect(btn, 'Connect Rainbow Wallet');
+}
+
+async function connectWithTrustWallet(btn) {
+    const eip = findEip6963Provider((i) => /trust/i.test(i.rdns || i.name || ''));
+    const provider = eip?.provider || window.trustwallet || findInjectedProvider('isTrust');
+    if (provider) {
+        if (btn) btn.textContent = '⏳ Connecting Trust Wallet…';
+        const accounts = await provider.request({ method: 'eth_requestAccounts' });
+        const chainId = await getActiveChainId(provider);
+        return { address: accounts[0], provider, name: 'Trust Wallet', icon: '🛡️', chainId, type: 'trust' };
+    }
+    return await connectWithWalletConnect(btn, 'Connect Trust Wallet');
+}
+
+async function connectWithBrowserWallet(btn) {
     if (!window.ethereum) {
-        throw new Error('No Ethereum wallet detected. Please install MetaMask or another Web3 wallet extension.');
+        throw new Error('No browser wallet extension detected. Try Coinbase Wallet (instant QR) or WalletConnect.');
     }
-    btn.textContent = '⏳ Connecting wallet…';
+    if (btn) btn.textContent = '⏳ Connecting browser wallet…';
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    await doSignMessage(window.ethereum, accounts[0], btn, originalText);
+    const chainId = await getActiveChainId(window.ethereum);
+    return { address: accounts[0], provider: window.ethereum, name: 'Browser Wallet', icon: '🌐', chainId, type: 'browser' };
 }
 
-async function connectWithCoinbaseWallet(btn, originalText) {
+async function connectWithCoinbaseWallet(btn) {
+    const eip = findEip6963Provider((i) => i.rdns === 'com.coinbase.wallet' || /coinbase/i.test(i.name || ''));
+    const injectedCb = eip?.provider || findInjectedProvider('isCoinbaseWallet');
+    if (injectedCb) {
+        if (btn) btn.textContent = '⏳ Connecting Coinbase Wallet…';
+        const accounts = await injectedCb.request({ method: 'eth_requestAccounts' });
+        const chainId = await getActiveChainId(injectedCb);
+        return { address: accounts[0], provider: injectedCb, name: 'Coinbase Wallet', icon: '🔵', chainId, type: 'coinbase' };
+    }
+
     if (typeof CoinbaseWalletSDK === 'undefined') {
         throw new Error('Coinbase Wallet SDK failed to load. Please refresh the page and try again.');
     }
-    btn.textContent = '⏳ Opening Coinbase Wallet…';
+    if (btn) btn.textContent = '⏳ Opening Coinbase / Base Wallet…';
 
-    const netConfig = METADATA_STANDARDS[state.network] || METADATA_STANDARDS.ethereum;
+    const preferredNet = document.getElementById('walletNetwork')?.value || state.network || 'ethereum';
+    const netConfig = METADATA_STANDARDS[preferredNet] || METADATA_STANDARDS.ethereum;
     const sdk = new CoinbaseWalletSDK({
         appName: 'NFT Frame Studio',
         appLogoUrl: window.location.origin + '/favicon.ico'
     });
     const ethereum = sdk.makeWeb3Provider(netConfig.rpcUrls[0], netConfig.chainId);
     const accounts = await ethereum.enable();
-    await doSignMessage(ethereum, accounts[0], btn, originalText);
+    const chainId = await getActiveChainId(ethereum);
+    return { address: accounts[0], provider: ethereum, name: 'Coinbase / Base Wallet', icon: '🔵', chainId, type: 'coinbase' };
 }
 
-async function connectWithWalletConnect(btn, originalText) {
+async function connectWithWalletConnect(btn, modalTitle = 'Connect with WalletConnect') {
     const WCProvider =
         window.WalletConnectEthereumProvider ||
         (window.WalletConnectProvider && window.WalletConnectProvider.default) ||
@@ -3387,66 +3860,102 @@ async function connectWithWalletConnect(btn, originalText) {
 
     const projectId = (localStorage.getItem('wc_project_id') || '').trim();
     if (!projectId) {
-        showError('WalletConnect requires a free Project ID from cloud.walletconnect.com. Paste it in the Wallet Picker modal and try again.');
-        btn.textContent = originalText;
-        btn.disabled = false;
-        return;
+        openWalletPicker(walletModalIntent);
+        highlightWcProjectIdInput('WalletConnect');
+        throw new Error('WalletConnect requires a free Project ID from cloud.reown.com.');
     }
 
-    btn.textContent = '⏳ Preparing WalletConnect…';
-    const netConfig = METADATA_STANDARDS[state.network] || METADATA_STANDARDS.ethereum;
+    if (btn) btn.textContent = '⏳ Preparing WalletConnect…';
+    const preferredNet = document.getElementById('walletNetwork')?.value || state.network || 'ethereum';
+    const netConfig = METADATA_STANDARDS[preferredNet] || METADATA_STANDARDS.ethereum;
 
     const provider = await WCProvider.init({
         projectId,
         chains: [netConfig.chainId],
+        optionalChains: [1, 137, 8453, 42161, 10],
         showQrModal: false,
         metadata: {
             name: 'NFT Frame Studio',
-            description: 'Create custom frames for your NFTs',
+            description: 'Create custom museum-ready frames for your NFTs',
             url: window.location.origin,
             icons: []
         }
     });
 
-    window._wcProvider = provider;
-    provider.on('display_uri', (uri) => showWcQrCode(uri, 'Connect with WalletConnect'));
+    pendingWcProvider = provider;
+    provider.on('display_uri', (uri) => showWcQrCode(uri, modalTitle));
     provider.on('connect', () => {
         const statusEl = document.getElementById('wcQrStatus');
-        if (statusEl) statusEl.textContent = '✓ Connected! Check your wallet to approve the signature…';
+        if (statusEl) statusEl.textContent = '✓ Connected!';
     });
 
-    btn.textContent = '⏳ Waiting for wallet…';
+    if (btn) btn.textContent = '⏳ Waiting for wallet…';
     await provider.connect();
-    closeWcQrModal();
+    pendingWcProvider = null;
+    hideWcQrModal();
 
     const accounts = provider.accounts;
     if (!accounts || accounts.length === 0) throw new Error('No accounts returned from WalletConnect.');
 
-    await doSignMessage(provider, accounts[0], btn, originalText);
-    window._wcProvider = null;
+    const chainId = await getActiveChainId(provider);
+    return {
+        address: accounts[0],
+        provider,
+        name: 'WalletConnect',
+        icon: '🔗',
+        chainId,
+        type: 'walletconnect'
+    };
 }
 
 function showWcQrCode(uri, title) {
+    currentWcUri = uri;
     const modal = document.getElementById('wcQrModal');
     const container = document.getElementById('wcQrContainer');
+    const copyBtn = document.getElementById('copyWcUriBtn');
+    const deepLinksWrap = document.getElementById('wcDeepLinks');
+    const deepLinksRow = document.getElementById('wcDeepLinksRow');
+
     document.getElementById('wcQrTitle').textContent = title;
     document.getElementById('wcQrStatus').textContent = 'Waiting for wallet to connect…';
+    if (copyBtn) copyBtn.textContent = '📋 Copy Pairing URI';
     container.replaceChildren();
 
     new QRCode(container, {
         text: uri,
-        width: 240,
-        height: 240,
+        width: 228,
+        height: 228,
         colorDark: '#000000',
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.M
     });
 
+    if (deepLinksWrap && deepLinksRow) {
+        deepLinksRow.replaceChildren();
+        const encodedUri = encodeURIComponent(uri);
+        const mobileWallets = [
+            { label: '🦊 MetaMask', href: `https://metamask.app.link/wc?uri=${encodedUri}` },
+            { label: '🌈 Rainbow', href: `https://rnbwapp.com/wc?uri=${encodedUri}` },
+            { label: '🛡️ Trust', href: `https://link.trustwallet.com/wc?uri=${encodedUri}` },
+            { label: '🔵 Coinbase', href: `https://go.cb-w.com/wc?uri=${encodedUri}` }
+        ];
+        mobileWallets.forEach((w) => {
+            const a = document.createElement('a');
+            a.className = 'wc-deep-link-btn';
+            a.href = w.href;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = w.label;
+            deepLinksRow.appendChild(a);
+        });
+        deepLinksWrap.classList.remove('hidden');
+    }
+
     modal.style.display = 'flex';
 }
 
 async function doSignMessage(provider, userAddress, btn) {
-    btn.textContent = '✍️ Waiting for signature…';
+    if (btn) btn.textContent = '✍️ Waiting for signature…';
 
     const timestamp = new Date().toISOString();
     const message = buildCanonicalProofMessage({
@@ -3475,11 +3984,13 @@ async function doSignMessage(provider, userAddress, btn) {
     const detailsSpan = document.getElementById('proofDetails');
     statusDiv?.classList.remove('hidden');
     if (detailsSpan) {
-        detailsSpan.textContent = `Signed by: ${userAddress.substring(0, 6)}…${userAddress.substring(38)} on ${new Date(timestamp).toLocaleString()}`;
+        detailsSpan.textContent = `Signed by: ${shortenAddress(userAddress)} on ${new Date(timestamp).toLocaleString()}`;
     }
 
-    btn.textContent = '✅ Proof Added — Click to Re-sign';
-    btn.disabled = false;
+    if (btn) {
+        btn.textContent = '✅ Proof Added — Click to Re-sign';
+        btn.disabled = false;
+    }
 
     addChatMessage('assistant', '✓ Ownership proof signed! Both the preview and high-res download QR code now embed your verifiable proof.');
     await generatePreview();
