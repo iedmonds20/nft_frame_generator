@@ -20,7 +20,9 @@ const METADATA_STANDARDS = {
         blockscoutApi: 'https://polygon.blockscout.com/api/v2',
         rpcUrls: [
             'https://polygon-bor-rpc.publicnode.com',
+            'https://polygon.llamarpc.com',
             'https://polygon-rpc.com',
+            'https://rpc.ankr.com/polygon',
             'https://1rpc.io/matic'
         ]
     },
@@ -296,6 +298,7 @@ const POPULAR_COLLECTIONS = [
         icon: '🎨',
         description: 'Generative art collection',
         maxTokenId: 78000999,
+        sparseIds: true,
         featuredTokens: [
             { id: '78000313', badge: '⭐ Fidenza' },
             { id: '78000000', badge: '⭐ Fidenza #0' },
@@ -314,6 +317,89 @@ const POPULAR_COLLECTIONS = [
             { id: '100', badge: '⭐ Featured' },
             { id: '1000', badge: '⭐ Featured' }
         ]
+    },
+    {
+        name: 'Milady Maker',
+        contract: '0x5Af0D9827E0c53E4799BB226655A1de152A425a5',
+        network: 'ethereum',
+        icon: '🎀',
+        description: 'Neochibi PFP collection by Remilia',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '1', badge: '⭐ #1' },
+            { id: '100', badge: '⭐ Featured' },
+            { id: '333', badge: '⭐ Featured' },
+            { id: '777', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Lil Pudgys',
+        contract: '0x524cAB2ec69124574082676e6F654a18df49A048',
+        network: 'ethereum',
+        icon: '🐣',
+        description: 'Pudgy Penguins companion collection',
+        maxTokenId: 22221,
+        featuredTokens: [
+            { id: '1', badge: '⭐ #1' },
+            { id: '50', badge: '⭐ Featured' },
+            { id: '777', badge: '⭐ Featured' },
+            { id: '8888', badge: '⭐ Featured' }
+        ]
+    },
+    {
+        name: 'Chromie Squiggle',
+        contract: '0x059EDD72Cd353dF5106D2B9cC5ab83a52287aC3a',
+        network: 'ethereum',
+        icon: '🌈',
+        description: 'Snowfro generative art (Art Blocks #0)',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '5952', badge: '⭐ Bold' },
+            { id: '9352', badge: '⭐ Pipe' },
+            { id: '4484', badge: '⭐ Fuzzy' },
+            { id: '1067', badge: '⭐ Bold' }
+        ]
+    },
+    {
+        name: 'BasePaint',
+        contract: '0xba5e05cb26b78eda3a2f8e3b3814726305dcac83',
+        network: 'base',
+        icon: '🖌️',
+        description: 'Daily collaborative onchain pixel art on Base',
+        maxTokenId: 1200,
+        featuredTokens: [
+            { id: '1', badge: '⭐ Day #1' },
+            { id: '2', badge: '⭐ Day #2' },
+            { id: '100', badge: '⭐ Day #100' },
+            { id: '365', badge: '⭐ Year 1' }
+        ]
+    },
+    {
+        name: 'Based Fellas',
+        contract: '0x217ec1ac929a17481446a76ff9b95b9a64f298cf',
+        network: 'base',
+        icon: '🕶️',
+        description: 'Trending Base-native PFP collection',
+        maxTokenId: 9999,
+        featuredTokens: [
+            { id: '8346', badge: '⭐ Featured' },
+            { id: '7393', badge: '⭐ Monocle' },
+            { id: '8028', badge: '⭐ Gold Jacket' },
+            { id: '3392', badge: '⭐ GM Beanie' }
+        ]
+    },
+    {
+        name: 'Courtyard.io',
+        contract: '0x251BE3A17Af4892035C37ebf5890F4a4D889dcAD',
+        network: 'polygon',
+        icon: '🃏',
+        description: 'Tokenized graded trading cards & RWA on Polygon',
+        sparseIds: true,
+        featuredTokens: [
+            { id: '21018525411220619561976067813528342165685373565649984533022749630766403097008', badge: '⭐ Vaulted' },
+            { id: '41588887736460681754595032779316734285459301928108858725441537435396748084388', badge: '⭐ Vaulted' },
+            { id: '23846320450321480613367819605316377181792064828005960354032872377189709015919', badge: '⭐ Vaulted' }
+        ]
     }
 ];
 
@@ -322,9 +408,11 @@ const ICONIC_TOP_NFTS = [
     { label: '👾 CryptoPunk #5822', contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB', tokenId: '5822', network: 'ethereum' },
     { label: '🎴 Azuki #9605', contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544', tokenId: '9605', network: 'ethereum' },
     { label: '🐧 Pudgy #6873', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', tokenId: '6873', network: 'ethereum' },
-    { label: '✏️ Doodle #6914', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', tokenId: '6914', network: 'ethereum' },
-    { label: '🦉 Moonbird #2642', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', tokenId: '2642', network: 'ethereum' },
-    { label: '🤖 Clone X #4594', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', tokenId: '4594', network: 'ethereum' },
+    { label: '🎀 Milady #1', contract: '0x5Af0D9827E0c53E4799BB226655A1de152A425a5', tokenId: '1', network: 'ethereum' },
+    { label: '🌈 Squiggle #5952', contract: '0x059EDD72Cd353dF5106D2B9cC5ab83a52287aC3a', tokenId: '5952', network: 'ethereum' },
+    { label: '🖌️ BasePaint #1', contract: '0xba5e05cb26b78eda3a2f8e3b3814726305dcac83', tokenId: '1', network: 'base' },
+    { label: '🕶️ Based Fella #8346', contract: '0x217ec1ac929a17481446a76ff9b95b9a64f298cf', tokenId: '8346', network: 'base' },
+    { label: '🃏 Courtyard Card', contract: '0x251BE3A17Af4892035C37ebf5890F4a4D889dcAD', tokenId: '21018525411220619561976067813528342165685373565649984533022749630766403097008', network: 'polygon' },
     { label: '🎨 Fidenza #313', contract: '0xa7d8d9ef8D8Ce8992Df33D8b8CF4Aebabd5bD270', tokenId: '78000313', network: 'ethereum' }
 ];
 
@@ -352,6 +440,7 @@ const state = {
 };
 
 let collectionsInitialized = false;
+let activeCollectionChain = 'all';
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 30;
@@ -1556,7 +1645,18 @@ function renderIconicTopNFTs() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'iconic-nft-pill';
-        btn.textContent = item.label;
+
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = item.label;
+        btn.appendChild(labelSpan);
+
+        if (item.network && item.network !== 'ethereum') {
+            const chainTag = document.createElement('span');
+            chainTag.className = `chain-tag chain-tag-${item.network}`;
+            chainTag.textContent = METADATA_STANDARDS[item.network]?.name || item.network;
+            btn.appendChild(chainTag);
+        }
+
         btn.addEventListener('click', () => {
             selectAndLoadNFT(item.contract, item.tokenId, item.network);
         });
@@ -1564,20 +1664,42 @@ function renderIconicTopNFTs() {
     });
 }
 
+function applyCollectionFilters() {
+    const query = (document.getElementById('collectionSearch')?.value || '').trim().toLowerCase();
+    const filtered = POPULAR_COLLECTIONS.filter(collection => {
+        const network = collection.network || 'ethereum';
+        const matchesChain = activeCollectionChain === 'all' || network === activeCollectionChain;
+        if (!matchesChain) return false;
+        if (!query) return true;
+        const netName = (METADATA_STANDARDS[network]?.name || network).toLowerCase();
+        return (
+            collection.name.toLowerCase().includes(query) ||
+            collection.description.toLowerCase().includes(query) ||
+            netName.includes(query)
+        );
+    });
+    displayCollections(filtered);
+}
+
 function initializeCollections() {
     if (collectionsInitialized) return;
     collectionsInitialized = true;
 
     renderIconicTopNFTs();
-    displayCollections(POPULAR_COLLECTIONS);
+    applyCollectionFilters();
 
-    document.getElementById('collectionSearch')?.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase();
-        const filtered = POPULAR_COLLECTIONS.filter(collection =>
-            collection.name.toLowerCase().includes(query) ||
-            collection.description.toLowerCase().includes(query)
-        );
-        displayCollections(filtered);
+    document.getElementById('collectionSearch')?.addEventListener('input', applyCollectionFilters);
+
+    document.querySelectorAll('#chainFilterBar .chain-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeCollectionChain = btn.dataset.chain || 'all';
+            document.querySelectorAll('#chainFilterBar .chain-filter-btn').forEach(b => {
+                const isActive = b === btn;
+                b.classList.toggle('active', isActive);
+                b.setAttribute('aria-pressed', String(isActive));
+            });
+            applyCollectionFilters();
+        });
     });
 
     document.getElementById('loadCollectionNftBtn')?.addEventListener('click', loadCollectionNFT);
@@ -1605,17 +1727,24 @@ function displayCollections(collections) {
         p.style.gridColumn = '1 / -1';
         p.style.textAlign = 'center';
         p.style.color = '#666';
-        p.textContent = 'No collections found matching your search.';
+        p.textContent = 'No collections found matching your search or chain filter.';
         grid.appendChild(p);
         return;
     }
 
     collections.forEach(collection => {
+        const network = collection.network || 'ethereum';
+        const networkLabel = METADATA_STANDARDS[network]?.name || network;
+
         const card = document.createElement('div');
         card.className = 'collection-card';
         if (selectedCollection && selectedCollection.contract.toLowerCase() === collection.contract.toLowerCase()) {
             card.classList.add('selected');
         }
+
+        const chainBadge = document.createElement('span');
+        chainBadge.className = `collection-chain-badge chain-tag-${network}`;
+        chainBadge.textContent = networkLabel;
 
         const iconDiv = document.createElement('div');
         iconDiv.className = 'collection-icon';
@@ -1629,6 +1758,7 @@ function displayCollections(collections) {
         descDiv.className = 'collection-description';
         descDiv.textContent = collection.description;
 
+        card.appendChild(chainBadge);
         card.appendChild(iconDiv);
         card.appendChild(nameDiv);
         card.appendChild(descDiv);
@@ -1640,9 +1770,9 @@ function displayCollections(collections) {
 
             const section = document.getElementById('collectionNftsSection');
             section.classList.remove('hidden');
-            document.getElementById('collectionNftsTitle').textContent = `${collection.icon} ${collection.name} — Click any NFT to Frame`;
+            document.getElementById('collectionNftsTitle').textContent = `${collection.icon} ${collection.name} (${networkLabel}) — Click any NFT to Frame`;
             section.dataset.contract = collection.contract;
-            section.dataset.network = collection.network || 'ethereum';
+            section.dataset.network = network;
             const tokenInput = document.getElementById('tokenIdSearch');
             if (tokenInput) tokenInput.value = '';
 
@@ -1778,9 +1908,11 @@ function renderCollectionNFTCards(collection, items, { append = false } = {}) {
         nameEl.className = 'nft-grid-item-name';
         nameEl.textContent = nft.name || `${collection.name} #${nft.id}`;
 
+        const idStr = String(nft.id);
         const idEl = document.createElement('div');
         idEl.className = 'nft-grid-item-id';
-        idEl.textContent = `#${nft.id}`;
+        idEl.textContent = idStr.length > 12 ? `#${idStr.slice(0, 6)}…${idStr.slice(-4)}` : `#${idStr}`;
+        idEl.title = `#${idStr}`;
 
         info.appendChild(nameEl);
         info.appendChild(idEl);
@@ -1917,10 +2049,10 @@ function loadRandomCollectionNFT() {
         return;
     }
     const network = selectedCollection.network || 'ethereum';
-    // For sparse collections (e.g. Art Blocks), pick from featured or cached tokens; otherwise pick a random ID
+    // For sparse / non-sequential collections (e.g. Art Blocks, Courtyard.io), pick from cached or featured tokens
     const cacheKey = `${network}:${selectedCollection.contract.toLowerCase()}`;
     const cached = collectionNftCache.get(cacheKey);
-    const isSparse = selectedCollection.contract.toLowerCase() === '0xa7d8d9ef8d8ce8992df33d8b8cf4aebabd5bd270';
+    const isSparse = Boolean(selectedCollection.sparseIds);
 
     let tokenId;
     if (isSparse && cached?.items?.length) {

@@ -38,7 +38,9 @@ const METADATA_STANDARDS = {
     blockscoutApi: 'https://polygon.blockscout.com/api/v2',
     rpcUrls: [
       'https://polygon-bor-rpc.publicnode.com',
+      'https://polygon.llamarpc.com',
       'https://polygon-rpc.com',
+      'https://rpc.ankr.com/polygon',
       'https://1rpc.io/matic'
     ]
   },
@@ -342,8 +344,18 @@ class NFTFrameServer {
       },
       {
         name: 'list_popular_nfts',
-        description: 'Get a list of popular verified NFT collections and contract addresses.',
-        inputSchema: { type: 'object', properties: {} }
+        description: 'Get a list of popular verified NFT collections and contract addresses across Ethereum, Base, and Polygon.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            network: {
+              type: 'string',
+              enum: ['all', 'ethereum', 'base', 'polygon'],
+              default: 'all',
+              description: 'Optional blockchain filter (defaults to all)'
+            }
+          }
+        }
       },
       {
         name: 'validate_nft_contract',
@@ -423,7 +435,7 @@ class NFTFrameServer {
       case 'generate_nft_frame':
         return await this.generateNFTFrame(args);
       case 'list_popular_nfts':
-        return this.listPopularNFTs();
+        return this.listPopularNFTs(args);
       case 'validate_nft_contract':
         return await this.validateNFTContract(args);
       default:
@@ -817,25 +829,46 @@ class NFTFrameServer {
     }
   }
 
-  listPopularNFTs() {
+  listPopularNFTs(args = {}) {
     const popularNFTs = [
-      { name: 'Bored Ape Yacht Club', contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'CryptoPunks', contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Azuki', contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Bored Ape Yacht Club', contract: '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D', network: 'ethereum', sampleTokenId: '8817' },
+      { name: 'CryptoPunks', contract: '0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB', network: 'ethereum', sampleTokenId: '5822' },
+      { name: 'Mutant Ape Yacht Club', contract: '0x60E4d786628Fea6478F785A6d7e704777c86a7c6', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Azuki', contract: '0xED5AF388653567Af2F388E6224dC7C4b3241C544', network: 'ethereum', sampleTokenId: '9605' },
       { name: 'Azuki Elementals', contract: '0xB6a37b5d14D502c3Ab0Ae6f3a0E058BC9517786e', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Doodles', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Clone X', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Moonbirds', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', network: 'ethereum', sampleTokenId: '1' },
-      { name: 'Pudgy Penguins', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', network: 'ethereum', sampleTokenId: '1' }
+      { name: 'Doodles', contract: '0x8a90CAb2b38dba80c64b7734e58Ee1dB38B8992e', network: 'ethereum', sampleTokenId: '6914' },
+      { name: 'Clone X', contract: '0x49cF6f5d44E70224e2E23fDcdd2C053F30aDA28B', network: 'ethereum', sampleTokenId: '4594' },
+      { name: 'Moonbirds', contract: '0x23581767a106ae21c074b2276D25e5C3e136a68b', network: 'ethereum', sampleTokenId: '2642' },
+      { name: 'Pudgy Penguins', contract: '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8', network: 'ethereum', sampleTokenId: '6873' },
+      { name: 'World of Women', contract: '0xe785E82358879F061BC3dcAC6f0444462D4b5330', network: 'ethereum', sampleTokenId: '5672' },
+      { name: 'Cool Cats', contract: '0x1A92f7381B9F03921564a437210bB9396471050C', network: 'ethereum', sampleTokenId: '1490' },
+      { name: 'VeeFriends', contract: '0xa3AEe8BcE55BEeA1951EF834B99f3Ac60d1ABeeB', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Meebits', contract: '0x7Bd29408f11D2bFC23c34f18275bBf23bB716Bc7', network: 'ethereum', sampleTokenId: '17522' },
+      { name: 'The Sandbox LAND', contract: '0x50f5474724e0Ee42D9a4e711ccFB275809Fd6d4a', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Art Blocks Curated', contract: '0xa7d8d9ef8D8Ce8992Df33D8b8CF4Aebabd5bD270', network: 'ethereum', sampleTokenId: '78000313' },
+      { name: 'Otherdeed for Otherside', contract: '0x34d85c9CDeB23FA97cb08333b511ac86E1C4E258', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Milady Maker', contract: '0x5Af0D9827E0c53E4799BB226655A1de152A425a5', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Lil Pudgys', contract: '0x524cAB2ec69124574082676e6F654a18df49A048', network: 'ethereum', sampleTokenId: '1' },
+      { name: 'Chromie Squiggle', contract: '0x059EDD72Cd353dF5106D2B9cC5ab83a52287aC3a', network: 'ethereum', sampleTokenId: '5952' },
+      { name: 'BasePaint', contract: '0xba5e05cb26b78eda3a2f8e3b3814726305dcac83', network: 'base', sampleTokenId: '1' },
+      { name: 'Based Fellas', contract: '0x217ec1ac929a17481446a76ff9b95b9a64f298cf', network: 'base', sampleTokenId: '8346' },
+      { name: 'Courtyard.io', contract: '0x251BE3A17Af4892035C37ebf5890F4a4D889dcAD', network: 'polygon', sampleTokenId: '21018525411220619561976067813528342165685373565649984533022749630766403097008' }
     ];
+
+    const filterNetwork = args?.network && args.network !== 'all' ? args.network : null;
+    const filtered = filterNetwork
+      ? popularNFTs.filter((c) => c.network === filterNetwork)
+      : popularNFTs;
 
     return {
       content: [{
         type: 'text',
         text: JSON.stringify({
           success: true,
-          collections: popularNFTs,
-          note: 'Verified contract addresses for testing NFT Frame Studio'
+          network: filterNetwork || 'all',
+          count: filtered.length,
+          collections: filtered,
+          note: 'Verified multi-chain contract addresses synced with NFT Frame Studio'
         }, null, 2)
       }]
     };
