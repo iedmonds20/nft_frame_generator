@@ -914,6 +914,7 @@ footer {
 }
 
 .collection-card {
+    position: relative;
     cursor: pointer;
     border: 2px solid var(--border-color);
     border-radius: 12px;
@@ -1561,3 +1562,85 @@ footer {
     font-size: 0.875rem;
     flex-shrink: 0;
 }
+
+/* Multi-Chain Filter Pills & Network Badges */
+.chain-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+}
+
+.chain-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.8rem;
+    border: 1.5px solid var(--border-color);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.chain-filter-btn:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-dark);
+}
+
+.chain-filter-btn.active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(139, 92, 246, 0.25);
+}
+
+.collection-chain-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+}
+
+.chain-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.chain-tag-ethereum {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.chain-tag-base {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.chain-tag-polygon {
+    background: #f3e8ff;
+    color: #7e22ce;
+}
+
+.chain-tag-arbitrum {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.chain-tag-optimism {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
