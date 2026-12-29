@@ -627,7 +627,7 @@ function initializeEventListeners() {
     });
 
     // Load buttons
-    document.getElementById('loadNftBtn')?.addEventListener('click', loadNFT);
+    document.getElementById('loadNftBtn')?.addEventListener('click', () => loadNFT());
     document.getElementById('loadWalletBtn')?.addEventListener('click', loadWalletNFTs);
     document.getElementById('loadCustomImageBtn')?.addEventListener('click', loadCustomImage);
 
@@ -1231,7 +1231,7 @@ function parseTokenIdToDecimal(rawTokenId) {
     return str;
 }
 
-async function loadNFT() {
+async function loadNFT(prefetchedMetadata = null) {
     if (typeof ethers === 'undefined') {
         showError('Required library (ethers.js) not loaded. Please refresh the page.');
         return;
@@ -1273,7 +1273,28 @@ async function loadNFT() {
         showLoading(true);
         hideError();
 
-        const metadata = await fetchNFTMetadata(contractInput, tokenIdInput, network);
+        const validPrefetched =
+            prefetchedMetadata &&
+            typeof prefetchedMetadata === 'object' &&
+            typeof prefetchedMetadata.image === 'string' &&
+            isSafeHttpOrDataImageUrl(prefetchedMetadata.image)
+                ? {
+                    name: prefetchedMetadata.name || `NFT #${tokenIdInput}`,
+                    description: prefetchedMetadata.description || '',
+                    image: prefetchedMetadata.image,
+                    contractAddress: contractInput,
+                    tokenId: tokenIdInput,
+                    standard: prefetchedMetadata.standard || 'ERC-721'
+                }
+                : null;
+
+        let metadata;
+        if (validPrefetched) {
+            metadata = validPrefetched;
+        } else {
+            metadata = await fetchNFTMetadata(contractInput, tokenIdInput, network);
+        }
+
         if (!metadata.image) {
             throw new Error('No image found in NFT metadata.');
         }
@@ -1351,21 +1372,63 @@ async function fetchJsonWithIpfsFallback(uri) {
     }
 
     const ipfsPath = extractIpfsPath(uri);
+    const normalizedUrl = normalizeMediaUrl(uri);
     const urlsToTry = ipfsPath
         ? IPFS_GATEWAYS.map(gw => `${gw}${ipfsPath}`)
-        : [normalizeMediaUrl(uri)];
+        : [normalizedUrl];
+
+    // Add CORS-safe JSON proxy fallbacks for HTTPS metadata servers without Access-Control-Allow-Origin (e.g., Azuki Elementals)
+    const proxySourceUrl = urlsToTry[0];
+    if (proxySourceUrl && (proxySourceUrl.startsWith('https://') || proxySourceUrl.startsWith('http://'))) {
+        urlsToTry.push(
+            `https://api.allorigins.win/raw?url=${encodeURIComponent(proxySourceUrl)}`,
+            `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(proxySourceUrl)}`
+        );
+    }
 
     let lastError;
     for (const url of urlsToTry) {
         try {
-            const resp = await fetch(url);
+            const resp = await fetch(url, { headers: { Accept: 'application/json, text/plain, */*' } });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            return await resp.json();
+            const text = await resp.text();
+            const parsed = JSON.parse(text);
+            if (parsed && typeof parsed === 'object') {
+                return parsed;
+            }
         } catch (err) {
             lastError = err;
         }
     }
     throw new Error(`Failed to fetch NFT metadata JSON: ${lastError?.message || 'Unknown error'}`);
+}
+
+async function fetchNFTMetadataFromBlockscout(contractAddress, tokenId, network) {
+    const netConfig = METADATA_STANDARDS[network];
+    if (!netConfig?.blockscoutApi) return null;
+
+    try {
+        const url = `${netConfig.blockscoutApi}/tokens/${encodeURIComponent(contractAddress)}/instances/${encodeURIComponent(tokenId)}`;
+        const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!resp.ok) return null;
+
+        const raw = await resp.json();
+        const meta = raw.metadata || {};
+        const rawImage = raw.image_url || meta.image || meta.image_url || meta.image_data || '';
+        const imageUrl = normalizeMediaUrl(rawImage);
+        if (!imageUrl) return null;
+
+        return {
+            name: meta.name || `${raw.token?.name || 'NFT'} #${tokenId}`,
+            description: meta.description || '',
+            image: imageUrl,
+            contractAddress,
+            tokenId,
+            standard: raw.token?.type || 'ERC-721'
+        };
+    } catch (_) {
+        return null;
+    }
 }
 
 async function fetchCryptoPunkMetadata(tokenId, rpcUrls) {
@@ -1446,29 +1509,44 @@ async function fetchNFTMetadata(contractAddress, tokenId, network) {
         }
     }
 
-    if (!tokenURI) {
-        console.error('All RPC endpoints failed:', lastRpcError);
-        throw new Error(
-            `Unable to fetch NFT metadata on ${netConfig.name}. Verify the network, contract address (ERC-721 or ERC-1155), and token ID.`
-        );
+    let metadataError;
+    if (tokenURI) {
+        try {
+            const metadata = await fetchJsonWithIpfsFallback(tokenURI);
+            const rawImage = metadata.image || metadata.image_url || metadata.image_data || '';
+            const imageUrl = normalizeMediaUrl(rawImage);
+
+            if (imageUrl) {
+                return {
+                    name: metadata.name || `NFT #${tokenId}`,
+                    description: metadata.description || '',
+                    image: imageUrl,
+                    contractAddress,
+                    tokenId,
+                    standard: isErc1155 ? 'ERC-1155' : 'ERC-721'
+                };
+            }
+            metadataError = new Error('No image found in NFT metadata.');
+        } catch (err) {
+            metadataError = err;
+            console.warn('Direct/proxy tokenURI fetch failed, trying Blockscout fallback:', err);
+        }
+    } else {
+        console.warn('All RPC endpoints failed for tokenURI, trying Blockscout fallback:', lastRpcError);
     }
 
-    const metadata = await fetchJsonWithIpfsFallback(tokenURI);
-    const rawImage = metadata.image || metadata.image_url || metadata.image_data || '';
-    const imageUrl = normalizeMediaUrl(rawImage);
-
-    if (!imageUrl) {
-        throw new Error('No image found in NFT metadata.');
+    // Fallback: Blockscout v2 single-instance API (CORS-friendly & indexes off-chain metadata)
+    const blockscoutMeta = await fetchNFTMetadataFromBlockscout(contractAddress, tokenId, network);
+    if (blockscoutMeta) {
+        return blockscoutMeta;
     }
 
-    return {
-        name: metadata.name || `NFT #${tokenId}`,
-        description: metadata.description || '',
-        image: imageUrl,
-        contractAddress,
-        tokenId,
-        standard: isErc1155 ? 'ERC-1155' : 'ERC-721'
-    };
+    if (metadataError) {
+        throw metadataError;
+    }
+    throw new Error(
+        `Unable to fetch NFT metadata on ${netConfig.name}. Verify the network, contract address (ERC-721 or ERC-1155), and token ID.`
+    );
 }
 
 function displayNFT(metadata) {
@@ -1630,7 +1708,12 @@ function displayWalletNFTs(nfts, network) {
             document.getElementById('tokenId').value = tokenId;
 
             switchTab('manual');
-            loadNFT();
+            loadNFT(normalizedImage ? {
+                name: nftName,
+                description: metadata.description || '',
+                image: normalizedImage,
+                standard: nft.token?.type || 'ERC-721'
+            } : null);
         });
 
         grid.appendChild(item);
@@ -1687,14 +1770,14 @@ function attachFallbackImageSrc(imgEl, rawUrl) {
     imgEl.src = candidates[0];
 }
 
-function selectAndLoadNFT(contract, tokenId, network = 'ethereum') {
+function selectAndLoadNFT(contract, tokenId, network = 'ethereum', prefetchedMetadata = null) {
     const netEl = document.getElementById('network');
     const contractEl = document.getElementById('contract');
     const tokenEl = document.getElementById('tokenId');
     if (netEl) netEl.value = network;
     if (contractEl) contractEl.value = contract;
     if (tokenEl) tokenEl.value = String(tokenId);
-    loadNFT();
+    loadNFT(prefetchedMetadata);
 }
 
 function renderIconicTopNFTs() {
@@ -1983,7 +2066,12 @@ function renderCollectionNFTCards(collection, items, { append = false } = {}) {
         const handleSelect = () => {
             grid.querySelectorAll('.nft-grid-item').forEach(i => i.classList.remove('selected'));
             card.classList.add('selected');
-            selectAndLoadNFT(collection.contract, nft.id, network);
+            const normalizedImg = normalizeMediaUrl(nft.image || '');
+            selectAndLoadNFT(collection.contract, nft.id, network, normalizedImg ? {
+                name: nft.name || `${collection.name} #${nft.id}`,
+                description: collection.description || '',
+                image: normalizedImg
+            } : null);
         };
 
         card.addEventListener('click', handleSelect);
